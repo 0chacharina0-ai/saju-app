@@ -1,100 +1,105 @@
-'use client'
+import { Users, CreditCard, Receipt, Ticket } from 'lucide-react'
+import { fetchAdminOverview, fetchAdminOrders, formatAdminDate, orderStatusLabel, accessSourceLabel } from '@/lib/admin'
+import { formatWon } from '@/lib/product-catalog'
+import { AdminMobileList, AdminTable, AdminTableWrap, AdminTd, AdminTh } from '@/components/admin-table'
+import { AdminGate } from '@/components/admin-gate'
 
-import { useState, useEffect, useCallback } from 'react'
-import { Users, DollarSign, CreditCard, TrendingUp, ArrowLeft } from 'lucide-react'
-import { getMockStats, getMockPayments } from '@/lib/mock-data'
+export const dynamic = 'force-dynamic'
 
-export default function AdminPage() {
-  const [loading, setLoading] = useState(true)
-  const [stats, setStats] = useState({ totalUsers: 0, totalRevenue: 0, completedPayments: 0, pendingPayments: 0 })
-  const [payments, setPayments] = useState<ReturnType<typeof getMockPayments>>([])
+export default async function AdminDashboardPage() {
+  let overview = {
+    member_count: 0,
+    live_subscription_count: 0,
+    order_count: 0,
+    revenue_amount: 0,
+    test_order_count: 0,
+    coupon_count: 0,
+  }
+  let orders: Awaited<ReturnType<typeof fetchAdminOrders>> = []
+  let error = ''
+  try {
+    overview = await fetchAdminOverview()
+    orders = (await fetchAdminOrders()).slice(0, 8)
+  } catch (e) {
+    error = e instanceof Error ? e.message : '대시보드를 불러오지 못했습니다.'
+  }
 
-  const fetchData = useCallback(() => {
-    setLoading(true)
-    setStats(getMockStats())
-    setPayments(getMockPayments())
-    setLoading(false)
-  }, [])
-
-  useEffect(() => { fetchData() }, [fetchData])
+  const cards = [
+    { label: '회원 수', value: overview.member_count.toLocaleString(), icon: Users },
+    { label: '활성 구독', value: overview.live_subscription_count.toLocaleString(), icon: CreditCard },
+    { label: '주문 수', value: overview.order_count.toLocaleString(), icon: Receipt },
+    { label: '쿠폰 수', value: overview.coupon_count.toLocaleString(), icon: Ticket },
+  ]
 
   return (
-    <main className="relative min-h-screen">
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-20 opacity-40 [background:radial-gradient(ellipse_at_top_left,var(--primary)_0%,transparent_45%),radial-gradient(ellipse_at_bottom_right,var(--accent)_0%,transparent_50%)]" />
-
-      <div className="mx-auto max-w-5xl px-6 py-12">
-        <a href="/" className="mb-6 flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="size-4" /> 메인으로
-        </a>
-
-        <h1 className="mb-2 text-2xl font-bold sm:text-3xl">관리자 대시보드</h1>
-        <p className="mb-8 text-sm text-muted-foreground">코스믹 만세력 서비스 현황</p>
-
-        {/* stats cards */}
-        <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div className="glass rounded-2xl p-5">
-            <div className="mb-2 flex items-center gap-2 text-muted-foreground">
-              <Users className="size-4" /><span className="text-xs font-medium">총 유저 수</span>
+    <AdminGate>
+    <div>
+      {error ? <p className="mb-4 text-sm text-rose-400">{error}</p> : null}
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {cards.map((card) => {
+          const Icon = card.icon
+          return (
+            <div key={card.label} className="cosmic-card p-5">
+              <div className="mb-2 flex items-center gap-2 text-muted-foreground">
+                <Icon className="size-4" />
+                <span className="text-xs font-medium">{card.label}</span>
+              </div>
+              <p className="text-2xl font-bold">{card.value}</p>
             </div>
-            <p className="text-2xl font-bold">{loading ? '—' : stats.totalUsers.toLocaleString()}</p>
-          </div>
-          <div className="glass rounded-2xl p-5">
-            <div className="mb-2 flex items-center gap-2 text-muted-foreground">
-              <DollarSign className="size-4" /><span className="text-xs font-medium">총 매출</span>
-            </div>
-            <p className="text-2xl font-bold text-primary">{loading ? '—' : `${stats.totalRevenue.toLocaleString()}원`}</p>
-          </div>
-          <div className="glass rounded-2xl p-5">
-            <div className="mb-2 flex items-center gap-2 text-muted-foreground">
-              <CreditCard className="size-4" /><span className="text-xs font-medium">완료 결제</span>
-            </div>
-            <p className="text-2xl font-bold text-green-500">{loading ? '—' : stats.completedPayments}</p>
-          </div>
-          <div className="glass rounded-2xl p-5">
-            <div className="mb-2 flex items-center gap-2 text-muted-foreground">
-              <TrendingUp className="size-4" /><span className="text-xs font-medium">대기 결제</span>
-            </div>
-            <p className="text-2xl font-bold text-yellow-500">{loading ? '—' : stats.pendingPayments}</p>
-          </div>
+          )
+        })}
+      </div>
+      <div className="mb-6 grid gap-3 sm:grid-cols-2">
+        <div className="cosmic-card p-5">
+          <p className="text-xs text-muted-foreground">주문 합계 금액</p>
+          <p className="mt-2 text-xl font-bold text-primary">{formatWon(overview.revenue_amount)}</p>
         </div>
-
-        {/* payment table */}
-        <div className="glass rounded-2xl p-6">
-          <h2 className="mb-4 text-lg font-semibold">최근 결제 내역</h2>
-          {loading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">불러오는 중...</p>
-          ) : payments.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">아직 결제 내역이 없습니다.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                    <th className="pb-3 pr-4 font-medium">이름</th>
-                    <th className="pb-3 pr-4 font-medium">금액</th>
-                    <th className="pb-3 pr-4 font-medium">상태</th>
-                    <th className="pb-3 font-medium">일시</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payments.map((p) => (
-                    <tr key={p.id} className="border-b border-border/50">
-                      <td className="py-3 pr-4">{p.name}</td>
-                      <td className="py-3 pr-4 font-medium">{p.amount.toLocaleString()}원</td>
-                      <td className="py-3 pr-4">
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${p.status === 'completed' ? 'bg-green-500/15 text-green-400' : p.status === 'pending' ? 'bg-yellow-500/15 text-yellow-400' : 'bg-red-500/15 text-red-400'}`}>
-                          {p.status === 'completed' ? '완료' : p.status === 'pending' ? '대기' : p.status === 'failed' ? '실패' : '환불'}
-                        </span>
-                      </td>
-                      <td className="py-3 text-xs text-muted-foreground">{new Date(p.created_at).toLocaleString('ko-KR')}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+        <div className="cosmic-card p-5">
+          <p className="text-xs text-muted-foreground">테스트 결제 주문</p>
+          <p className="mt-2 text-xl font-bold">{overview.test_order_count.toLocaleString()}건</p>
         </div>
       </div>
-    </main>
+      <div className="cosmic-card p-5 sm:p-6">
+        <h2 className="mb-4 text-lg font-semibold">최근 주문</h2>
+        <AdminTableWrap>
+          <AdminTable>
+            <thead>
+              <tr>
+                <AdminTh>회원</AdminTh>
+                <AdminTh>상품</AdminTh>
+                <AdminTh>금액</AdminTh>
+                <AdminTh>상태</AdminTh>
+                <AdminTh>구분</AdminTh>
+                <AdminTh>주문일</AdminTh>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map((order) => (
+                <tr key={order.id}>
+                  <AdminTd>{order.display_name || order.email || '—'}</AdminTd>
+                  <AdminTd>{order.title}</AdminTd>
+                  <AdminTd nowrap>{formatWon(order.amount)}</AdminTd>
+                  <AdminTd>{orderStatusLabel(order.status, order.refunded_at)}</AdminTd>
+                  <AdminTd>{accessSourceLabel(order.access_source)}</AdminTd>
+                  <AdminTd nowrap>{formatAdminDate(order.created_at)}</AdminTd>
+                </tr>
+              ))}
+            </tbody>
+          </AdminTable>
+        </AdminTableWrap>
+        <AdminMobileList>
+          {orders.map((order) => (
+            <div key={order.id} className="rounded-xl border border-border/40 p-4">
+              <p className="font-semibold">{order.title}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{order.display_name || order.email}</p>
+              <p className="mt-2 text-sm">{formatWon(order.amount)} · {orderStatusLabel(order.status, order.refunded_at)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{accessSourceLabel(order.access_source)} · {formatAdminDate(order.created_at)}</p>
+            </div>
+          ))}
+        </AdminMobileList>
+        {!orders.length && !error ? <p className="text-sm text-muted-foreground">아직 주문이 없습니다.</p> : null}
+      </div>
+    </div>
+    </AdminGate>
   )
 }

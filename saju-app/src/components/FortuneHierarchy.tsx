@@ -11,7 +11,7 @@ export function FortuneHierarchy({ report }: { report: ReportData }) {
       <SectionTitle
         chapter="CHAPTER 8"
         title="대운 · 연운 · 월운 — 운의 계층 구조"
-        desc="10년 대운의 큰 흐름 위에 올해·내년·내후년 연운을 얹고, 그 아래 이달의 월운을 펼쳐 보는 3단계 운세 지도입니다."
+        desc="10년 대운의 큰 흐름 위에 올해·내년·내후년 연운을 얹고 그 아래 이달의 월운을 펼쳐 보는 3단계 운세 지도입니다."
       />
 
       <Tabs

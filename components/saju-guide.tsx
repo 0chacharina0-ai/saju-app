@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react'
 import { Search, BookOpen, Palette, Circle as HelpCircle, ChevronDown, ArrowRight, Sparkles } from 'lucide-react'
 import { GUIDE_TERMS, OHAENG_TIPS, QA_ITEMS } from '@/lib/saju-guide'
+import { cleanText } from '@/lib/text-utils'
 import Link from 'next/link'
 import { CosmicBackground } from './cosmic-background'
 
@@ -90,8 +91,8 @@ export function SajuGuide() {
                   <span className="break-keep text-sm font-bold text-primary">{term.term}</span>
                   <span className="rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-xs text-primary/70">{term.category}</span>
                 </div>
-                <p className="break-keep mb-1 text-xs text-muted-foreground/70">{term.short}</p>
-                <p className="break-keep text-sm leading-relaxed text-foreground/80">{term.desc}</p>
+                <p className="break-keep mb-1 text-xs text-muted-foreground/70">{cleanText(term.short)}</p>
+                <p className="break-keep text-sm leading-relaxed text-foreground/80">{cleanText(term.desc)}</p>
               </div>
             ))}
           </div>
@@ -123,10 +124,10 @@ export function SajuGuide() {
             {filteredQA.map((item, i) => (
               <div key={i} className="rounded-xl border border-border/40 bg-background/20 p-4">
                 <p className="break-keep mb-2 text-sm font-bold text-primary">Q. {item.question}</p>
-                <p className="break-keep mb-2 text-sm leading-relaxed text-foreground/80">A. {item.answer}</p>
+                <p className="break-keep mb-2 text-sm leading-relaxed text-foreground/80">A. {cleanText(item.answer)}</p>
                 <div className="mt-3 space-y-1 rounded-lg bg-secondary/20 p-3">
-                  <p className="break-keep text-xs text-rose-400/80">오해: {item.myth}</p>
-                  <p className="break-keep text-xs text-emerald-400/80">진실: {item.truth}</p>
+                  <p className="break-keep text-xs text-rose-400/80">오해: {cleanText(item.myth)}</p>
+                  <p className="break-keep text-xs text-emerald-400/80">진실: {cleanText(item.truth)}</p>
                 </div>
               </div>
             ))}

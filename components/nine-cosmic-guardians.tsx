@@ -26,7 +26,9 @@ type IdleMotion = {
   duration: number
 }
 
-const IDLE_MOTIONS: Record<string, IdleMotion> = {
+export type CosmicGuardian = Guardian
+
+export const COSMIC_IDLE_MOTIONS: Record<string, IdleMotion> = {
   mercury: { y: [0, -10, 0], scale: [1, 0.96, 1], duration: 1.4 },
   venus: { x: [0, -6, 6, 0], rotate: [0, -3, 3, 0], duration: 4.5 },
   earth: { y: [0, -5, 0], rotate: [0, -2, 2, 0], duration: 4 },
@@ -38,7 +40,7 @@ const IDLE_MOTIONS: Record<string, IdleMotion> = {
   pluto: { rotate: [0, -5, -7, 2, 0], x: [0, -5, -6, 2, 0], duration: 4 },
 }
 
-const GUARDIANS: Guardian[] = [
+export const COSMIC_GUARDIANS: Guardian[] = [
   {
     id: 'mercury',
     number: '01',
@@ -49,7 +51,7 @@ const GUARDIANS: Guardian[] = [
     href: '/daily-fortune',
     image: '/mercury.webp',
     accent: '#FFA94D',
-    glow: 'rgba(255,169,77,0.35)',
+    glow: 'rgba(255,169,77,0.22)',
     expression: 'curious',
   },
   {
@@ -57,12 +59,12 @@ const GUARDIANS: Guardian[] = [
     number: '02',
     name: 'VENUS',
     korean: '금성',
-    service: '연애 / 이성 / 인연운',
+    service: '연애·결혼운',
     description: '당신의 인연을 우주에서 찾아보세요.',
     href: '/theme/love',
     image: '/venus.webp',
     accent: '#FF8FB3',
-    glow: 'rgba(255,143,179,0.35)',
+    glow: 'rgba(255,143,179,0.22)',
     expression: 'shy',
   },
   {
@@ -75,7 +77,7 @@ const GUARDIANS: Guardian[] = [
     href: '/#saju-form',
     image: '/earth.webp',
     accent: '#5BB8FF',
-    glow: 'rgba(91,184,255,0.35)',
+    glow: 'rgba(91,184,255,0.22)',
     expression: 'calm',
   },
   {
@@ -83,12 +85,12 @@ const GUARDIANS: Guardian[] = [
     number: '04',
     name: 'MARS',
     korean: '화성',
-    service: '커리어 / 이직 / 성공운',
+    service: '커리어운',
     description: '커리어의 방향과 성공의 시기를 확인하세요.',
     href: '/theme/career',
     image: '/mars.webp',
     accent: '#FF6B5C',
-    glow: 'rgba(255,107,92,0.35)',
+    glow: 'rgba(255,107,92,0.22)',
     expression: 'confident',
   },
   {
@@ -96,12 +98,12 @@ const GUARDIANS: Guardian[] = [
     number: '05',
     name: 'JUPITER',
     korean: '목성',
-    service: '재물 / 자산',
+    service: '재물운',
     description: '재물의 흐름과 자산의 운을 읽어보세요.',
     href: '/theme/wealth',
     image: '/jupiter.webp',
     accent: '#E8C97A',
-    glow: 'rgba(232,201,122,0.35)',
+    glow: 'rgba(232,201,122,0.22)',
     expression: 'abundant',
   },
   {
@@ -110,11 +112,11 @@ const GUARDIANS: Guardian[] = [
     name: 'SATURN',
     korean: '토성',
     service: '2027 신년사주',
-    description: '2027년, 새로운 국면의 운세를 준비하세요.',
+    description: '2027년 새로운 국면의 운세를 준비하세요.',
     href: '/newyear-2027',
     image: '/saturn.webp',
     accent: '#B8A6E0',
-    glow: 'rgba(184,166,224,0.35)',
+    glow: 'rgba(184,166,224,0.22)',
     expression: 'thoughtful',
   },
   {
@@ -127,7 +129,7 @@ const GUARDIANS: Guardian[] = [
     href: '/free-tarot',
     image: '/uranus.webp',
     accent: '#5BE8D0',
-    glow: 'rgba(91,232,208,0.35)',
+    glow: 'rgba(91,232,208,0.22)',
     expression: 'playful',
   },
   {
@@ -135,12 +137,12 @@ const GUARDIANS: Guardian[] = [
     number: '08',
     name: 'NEPTUNE',
     korean: '해왕성',
-    service: '건강운',
+    service: '건강·생활운',
     description: '몸과 마음의 균형을 찾는 건강운.',
     href: '/theme/health',
     image: '/neptune.webp',
     accent: '#4DA8E8',
-    glow: 'rgba(77,168,232,0.35)',
+    glow: 'rgba(77,168,232,0.22)',
     expression: 'calm',
   },
   {
@@ -153,7 +155,7 @@ const GUARDIANS: Guardian[] = [
     href: '/compatibility',
     image: '/pluto.webp',
     accent: '#9B8FE0',
-    glow: 'rgba(155,143,224,0.35)',
+    glow: 'rgba(155,143,224,0.22)',
     expression: 'shy',
   },
 ]
@@ -167,28 +169,31 @@ export function NineCosmicGuardians() {
     <section
       ref={sectionRef}
       id="guardians"
-      className="relative w-full bg-[#010828] py-24"
+      className="relative w-full bg-[#030307] py-20 sm:py-24"
     >
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(94,234,212,0.06),transparent_50%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(139,92,246,0.07),transparent_45%)]" />
+
       {/* Section header */}
-      <div className="mx-auto flex w-full max-w-[1831px] flex-col gap-12 px-6 lg:px-12">
-        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-          <h2 className="font-grotesk text-[32px] leading-none text-[#EFF4FF] uppercase sm:text-[50px] lg:text-[60px]">
+      <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-12 px-5 sm:px-8">
+        <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
+          <h2 className="font-grotesk text-[32px] leading-none text-white/95 uppercase sm:text-[50px] lg:text-[60px]">
             Meet the <br />
-            <span className="ml-12 font-condiment text-[#6FFF00] normal-case lg:ml-32">
+            <span className="script-glow ml-12 font-condiment text-[36px] normal-case sm:text-[50px] lg:ml-32 lg:text-[68px]">
               Nine
             </span>{' '}
             Cosmic Guardians
           </h2>
-          <p className="max-w-[320px] font-mono text-sm leading-relaxed text-[#EFF4FF]/70 sm:text-base">
-            아홉 개의 행성, 아홉 개의 운명.<br />
+          <p className="max-w-[320px] text-sm font-light leading-relaxed text-white/70 sm:text-base">
+            아홉 개의 행성과 아홉 개의 운명.<br />
             같은 우주를 유영하는 귀여운 우주인 가족.
           </p>
         </div>
 
         {/* Guardian grid */}
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {GUARDIANS.map((g, i) => {
-            const idle = IDLE_MOTIONS[g.id]
+          {COSMIC_GUARDIANS.map((g, i) => {
+            const idle = COSMIC_IDLE_MOTIONS[g.id]
             return (
               <motion.a
                 key={g.id}
@@ -201,7 +206,7 @@ export function NineCosmicGuardians() {
                   delay: i * 0.06,
                   ease: [0.25, 0.1, 0.25, 1],
                 }}
-                className="guardian-card liquid-glass-dark group relative flex flex-col gap-4 rounded-[32px] p-[18px] transition-transform duration-300 hover:scale-[1.03]"
+                className="guardian-card liquid-glass-dark group relative flex flex-col gap-4 rounded-3xl p-4 transition-transform duration-300 hover:scale-[1.02] sm:p-5"
                 style={
                   {
                     '--accent': g.accent,
@@ -210,12 +215,12 @@ export function NineCosmicGuardians() {
                 }
               >
                 {/* Character display area */}
-                <div className="relative w-full overflow-hidden rounded-[24px] pb-[100%]">
+                <div className="relative w-full overflow-hidden rounded-2xl pb-[100%]">
                   {/* Cosmic playground backdrop */}
                   <div
                     className="absolute inset-0 transition-opacity duration-500 group-hover:opacity-100"
                     style={{
-                      background: `radial-gradient(ellipse 80% 70% at 50% 45%, ${g.glow} 0%, transparent 65%), linear-gradient(160deg, #050d2e 0%, #0a1340 40%, #050b2a 100%)`,
+                      background: `radial-gradient(ellipse 80% 70% at 50% 45%, ${g.glow} 0%, transparent 68%), linear-gradient(160deg, #07080f 0%, #0c1224 42%, #05060c 100%)`,
                     }}
                   />
                   {/* Floating tiny stars / particles */}
@@ -263,19 +268,19 @@ export function NineCosmicGuardians() {
                     className="absolute left-4 top-4 z-10 flex flex-col gap-1"
                     style={{ textShadow: '0 2px 10px rgba(1, 8, 40, 0.9)' }}
                   >
-                    <span className="font-mono text-[14px] font-semibold leading-none tracking-[0.2em] text-[#EFF4FF]">
+                    <span className="text-[11px] font-medium leading-none tracking-[0.28em] text-teal-200/80 uppercase">
                       {g.number}
                     </span>
-                    <span className="font-grotesk text-[21px] font-bold leading-tight tracking-wide text-[#EFF4FF] uppercase">
+                    <span className="font-grotesk text-[21px] font-bold leading-tight tracking-wide text-white uppercase">
                       {g.name}
                     </span>
-                    <span className="font-mono text-[14px] font-semibold leading-tight text-[#EFF4FF]">
+                    <span className="text-[13px] font-medium leading-tight text-white/75">
                       {g.korean}
                     </span>
                   </div>
                   {/* Hover CTA — bottom-right of image */}
                   <div
-                    className="absolute bottom-4 right-4 z-10 flex items-center gap-1.5 rounded-full bg-[#010828]/70 px-3.5 py-2 backdrop-blur-sm opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                    className="absolute bottom-4 right-4 z-10 flex items-center gap-1.5 rounded-full border border-white/10 bg-[#030307]/70 px-3.5 py-2 backdrop-blur-md opacity-0 transition-opacity duration-300 group-hover:opacity-100"
                   >
                     <span className="font-grotesk text-sm uppercase tracking-wider" style={{ color: g.accent }}>
                       Discover
@@ -285,12 +290,12 @@ export function NineCosmicGuardians() {
                 </div>
 
                 {/* Card footer — service information */}
-                <div className="flex items-start justify-between gap-4 rounded-[20px] px-5 py-4">
+                <div className="flex items-start justify-between gap-4 px-2 py-3 sm:px-3">
                   <div className="flex min-w-0 flex-col gap-2">
-                    <p className="font-grotesk text-[20px] font-bold leading-tight tracking-wide text-[#EFF4FF]">
+                    <p className="font-grotesk text-[18px] font-bold leading-tight tracking-wide text-white sm:text-[20px]">
                       {g.service}
                     </p>
-                    <p className="font-mono text-[13px] font-medium leading-relaxed text-[#EFF4FF]/85">
+                    <p className="text-[13px] font-light leading-relaxed text-white/70">
                       {g.description}
                     </p>
                   </div>
@@ -317,7 +322,7 @@ export function NineCosmicGuardians() {
 
         {/* Bottom hint */}
         <div className="flex justify-center pt-4">
-          <p className="font-mono text-xs tracking-[0.2em] text-[#EFF4FF]/50 uppercase">
+          <p className="text-xs tracking-[0.22em] text-white/40 uppercase">
             One astronaut family · Nine cosmic worlds
           </p>
         </div>
@@ -326,6 +331,10 @@ export function NineCosmicGuardians() {
       <style>{`
         .guardian-card {
           will-change: transform;
+        }
+        .script-glow {
+          color: #99f6e4;
+          text-shadow: 0 0 22px rgba(94, 234, 212, 0.28);
         }
       `}</style>
     </section>

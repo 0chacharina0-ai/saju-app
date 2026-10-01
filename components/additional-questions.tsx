@@ -59,7 +59,7 @@ export function AdditionalQuestions({
         </p>
         <h2 className="mt-2 text-2xl font-bold sm:text-3xl">맞춤형 탐사 정보 입력</h2>
         <p className="mt-3 break-keep text-base text-muted-foreground">
-          당신의 고민과 상황을 알려주시면, 더 정밀한 코스믹 스타맵을 그려드립니다.
+          당신의 고민과 상황을 알려주시면 더 정밀한 코스믹 스타맵을 그려드립니다.
         </p>
       </div>
 

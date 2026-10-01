@@ -31,7 +31,7 @@ export default function RefundPage() {
             </div>
             <div>
               <h3 className="mb-2 text-base font-bold text-foreground">3. 환불 절차</h3>
-              <p className="break-keep">환불 요청 후 영업일 기준 3~5일 내 결제 수단으로 환불됩니다. 부분 환불은 불가하며, 환불 시 리포트 열람 권한이 회수됩니다.</p>
+              <p className="break-keep">환불 요청 후 영업일 기준 3~5일 내 결제 수단으로 환불됩니다. 부분 환불은 불가하며 환불 시 리포트 열람 권한이 회수됩니다.</p>
             </div>
             <div>
               <h3 className="mb-2 text-base font-bold text-foreground">4. 환불 요청 방법</h3>

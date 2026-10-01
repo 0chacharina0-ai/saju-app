@@ -1,4 +1,7 @@
 import type { SajuResult, ElementKey } from './saju'
+import { buildFieldChapters, type NewYearFieldChapter } from './newyear-field-chapters'
+
+export type { NewYearFieldChapter } from './newyear-field-chapters'
 
 // ============================================================
 // Types
@@ -272,20 +275,20 @@ function buildFamilySection(result: SajuResult, name: string, options: NewYearOp
 
   switch (options.maritalStatus) {
     case 'single':
-      lines.push('미혼 상태이시므로, 인연운이 강한 달(상생 유월)에 만남 자리에 나가고 상극 유월에는 섣부른 결정을 피하세요. 올해는 관계의 깊이보다 인연의 질을 따지는 것이 유리합니다.')
+      lines.push('미혼 상태이시므로 인연운이 강한 달(상생 유월)에 만남 자리에 나가고 상극 유월에는 섣부른 결정을 피하세요. 올해는 관계의 깊이보다 인연의 질을 따지는 것이 유리합니다.')
       break
     case 'married':
-      lines.push('기혼이시므로, 부부 갈등이 생기기 쉬운 달에는 거리를 두고 대화 시기를 조절하세요. 미(未)토 기운이 가정의 기반을 다지는 데 도움이 되므로, 공동 목표(자산·주거·자녀)를 재정립하기 좋은 해입니다.')
+      lines.push('기혼이시므로 부부 갈등이 생기기 쉬운 달에는 거리를 두고 대화 시기를 조절하세요. 미(未)토 기운이 가정의 기반을 다지는 데 도움이 되므로 공동 목표(자산·주거·자녀)를 재정립하기 좋은 해입니다.')
       break
     case 'divorced':
-      lines.push('돌싱이시므로, 새 인연을 찾기보다 자신의 오행 균형을 먼저 회복하는 데 집중하세요. 올해 상생 유월에 만나는 인연은 진지한 관계로 발전할 가능성이 높습니다.')
+      lines.push('돌싱이시므로 새 인연을 찾기보다 자신의 오행 균형을 먼저 회복하는 데 집중하세요. 올해 상생 유월에 만나는 인연은 진지한 관계로 발전할 가능성이 높습니다.')
       break
   }
 
   if (options.hasChildren) {
-    lines.push('자녀가 있으시므로, 자녀의 건강과 학업이 변동하는 시기(상극 유월)에는 세심한 관심이 필요합니다. 부모의 오행 안정이 자녀의 안정으로 이어지는 해입니다.')
+    lines.push('자녀가 있으시므로 자녀의 건강과 학업이 변동하는 시기(상극 유월)에는 세심한 관심이 필요합니다. 부모의 오행 안정이 자녀의 안정으로 이어지는 해입니다.')
   } else {
-    lines.push('자녀가 없으시므로, 올해는 자신의 성장과 내면 안정에 에너지를 집중하기 좋은 시기입니다. 향후 가계(家計) 확장을 고민한다면 상생 유월이 유리합니다.')
+    lines.push('자녀가 없으시므로 올해는 자신의 성장과 내면 안정에 에너지를 집중하기 좋은 시기입니다. 향후 가계(家計) 확장을 고민한다면 상생 유월이 유리합니다.')
   }
 
   return lines.join('\n')
@@ -320,7 +323,7 @@ export function generateNewYearReport(
   } else {
     closingParts.push(`2027 정미년은 ${name}님에게 유연함이 필요한 해로, 적응력이 흐름을 결정하는 한 해입니다.`)
   }
-  closingParts.push('신년운세는 경향의 지도이며, 어떻게 살아갈지는 선택의 몫입니다.')
+  closingParts.push('신년운세는 경향의 지도이며 어떻게 살아갈지는 선택의 몫입니다.')
   const closing = closingParts.join(' ')
 
   return {
@@ -332,5 +335,271 @@ export function generateNewYearReport(
     opportunities,
     risks,
     familySection,
+  }
+}
+
+// ============================================================
+// Presentation layer — 기존 점수/월운 계산을 바꾸지 않고 표현만 재구성
+// ============================================================
+
+type StemRel = ReturnType<typeof elementRelation>
+
+export type NewYearFlowKind = 'opportunity' | 'caution' | 'timing'
+export type NewYearMonthLane = 'move' | 'check' | 'rest'
+export type NewYearFieldKey = 'wealth' | 'career' | 'love' | 'people' | 'health'
+
+export interface NewYearFlow {
+  kind: NewYearFlowKind
+  title: string
+  what: string
+  why: string
+  how: string
+}
+
+export interface NewYearMonthMapLane {
+  lane: NewYearMonthLane
+  title: string
+  months: number[]
+  note: string
+}
+
+export interface NewYearMonthChapter {
+  month: number
+  grain: string
+  point: string
+  how: string
+  lane: NewYearMonthLane
+}
+
+export interface NewYearTurningPoint {
+  when: string
+  flow: string
+  feel: string
+  use: string
+}
+
+export interface NewYearNarrative {
+  yearSentence: string
+  threeFlows: NewYearFlow[]
+  turningPoint: NewYearTurningPoint
+  fields: NewYearFieldChapter[]
+  map: NewYearMonthMapLane[]
+  months: NewYearMonthChapter[]
+  remember: string[]
+}
+
+function monthPlainLabel(label: string): string {
+  const parts = label.split(' — ')
+  return parts[1] ?? label
+}
+
+function monthLane(score: number): NewYearMonthLane {
+  if (score >= 70) return 'move'
+  if (score < 55) return 'rest'
+  return 'check'
+}
+
+function formatMonthList(months: number[]): string {
+  if (!months.length) return ''
+  if (months.length === 1) return `${months[0]}월`
+  if (months.length === 2) return `${months[0]}월과 ${months[1]}월`
+  return `${months.slice(0, -1).map((m) => `${m}월`).join(' ')} 그리고 ${months[months.length - 1]}월`
+}
+
+function composeYearSentence(name: string, stemRel: StemRel, branchRel: StemRel): string {
+  if (stemRel === 'sheng' && (branchRel === 'ke' || branchRel === 'ke-rev')) {
+    return `${name}님의 2027년은 드러난 기회를 바로 키우기보다 기반이 흔들리지 않는지 먼저 확인하는 해입니다.`
+  }
+  if ((stemRel === 'ke' || stemRel === 'ke-rev') && (branchRel === 'sheng' || branchRel === 'sheng-rev')) {
+    return `${name}님의 2027년은 겉으로 속도를 내기보다 안에서 자리를 쌓아 가는 해입니다.`
+  }
+  switch (stemRel) {
+    case 'sheng':
+      return `${name}님의 2027년은 새로운 것을 많이 벌이기보다 지금 가진 기회를 제대로 키우는 해입니다.`
+    case 'sheng-rev':
+      return `${name}님의 2027년은 혼자 밀어붙이기보다 들어오는 도움을 받아 자리를 키우는 해입니다.`
+    case 'ke':
+      return `${name}님의 2027년은 속도를 올리기보다 마찰을 먼저 정리해야 길이 열리는 해입니다.`
+    case 'ke-rev':
+      return `${name}님의 2027년은 버티기보다 방향을 조금 틀어 부담을 나눠 가는 해입니다.`
+    case 'same':
+      return `${name}님의 2027년은 판을 넓히기보다 지금 가진 자리를 단단히 쌓는 해입니다.`
+    default:
+      return `${name}님의 2027년은 한 방향을 오래 붙잡기보다 길을 바꿔 가며 맞춰 가는 해입니다.`
+  }
+}
+
+export function buildNewYearNarrative(
+  name: string,
+  result: SajuResult,
+  report: NewYearReport,
+  options: NewYearOptions,
+): NewYearNarrative {
+  const dm = result.dayMaster.key
+  const stemRel = elementRelation(dm, YEAR_STEM_ELEMENT)
+  const branchRel = elementRelation(dm, YEAR_BRANCH_ELEMENT)
+
+  const scored = MONTHLY_ENERGY.map((me) => ({
+    month: me.month,
+    score: monthlyScore(result, me),
+    energy: monthPlainLabel(me.label),
+  }))
+
+  const ranked = [...scored].sort((a, b) => b.score - a.score)
+  const peak = ranked[0]
+  const second = ranked[1]
+  const dip = ranked[ranked.length - 1]
+
+  let turn = scored[0]
+  let turnDelta = 0
+  for (let i = 1; i < scored.length; i += 1) {
+    const delta = scored[i].score - scored[i - 1].score
+    if (Math.abs(delta) > Math.abs(turnDelta)) {
+      turn = scored[i]
+      turnDelta = delta
+    }
+  }
+  if (Math.abs(turnDelta) < 8) {
+    turn = peak
+    turnDelta = 0
+  }
+
+  const moveMonths = scored.filter((m) => monthLane(m.score) === 'move').map((m) => m.month)
+  const checkMonths = scored.filter((m) => monthLane(m.score) === 'check').map((m) => m.month)
+  const restMonths = scored.filter((m) => monthLane(m.score) === 'rest').map((m) => m.month)
+
+  const firstHalf = report.halfYearGraph[0]
+  const secondHalf = report.halfYearGraph[1]
+  const laterStronger = (secondHalf?.score ?? 0) >= (firstHalf?.score ?? 0)
+
+  const threeFlows: NewYearFlow[] = [
+    {
+      kind: 'opportunity',
+      title: '올해 들어오는 가장 중요한 기회',
+      what: `${peak.month}월 무렵에 움직임이 잘 맞는 흐름이 들어올 수 있습니다.`,
+      why: `이 달은 ${peak.energy} 결이 강해지고 올해 세운과도 잘 맞물리는 시기로 나타납니다.`,
+      how: '미뤄 둔 제안, 오래 준비한 일의 다음 단계 그리고 사람을 한 명 더 만나는 장면으로 체감될 수 있습니다.',
+    },
+    {
+      kind: 'caution',
+      title: '올해 특히 조심해야 할 흐름',
+      what: `${dip.month}월 무렵에는 속도보다 마찰이 먼저 느껴질 수 있습니다.`,
+      why: `이 달은 ${dip.energy} 결이 강해지며 무리한 확장과 겹치기 쉬운 시기입니다.`,
+      how: '일정 충돌, 감정 소모 그리고 조건을 확인하기 전에 답을 주는 장면으로 나타날 수 있습니다.',
+    },
+    {
+      kind: 'timing',
+      title: '올해 놓치지 말아야 할 시기 또는 변화',
+      what: laterStronger
+        ? `상반기에 씨앗을 둔 일이 ${second.month}월을 지나며 형태가 드러날 수 있습니다.`
+        : `${second.month}월 무렵에 상반기의 흐름을 한 번 정리하고 방향을 좁히는 변화가 올 수 있습니다.`,
+      why: `이 달은 ${second.energy} 결이 두 번째로 잘 맞물리는 시기로 계산됩니다.`,
+      how: '작은 성과를 확장할지 아니면 하나를 내려놓을지 선택지가 선명해지는 장면으로 체감될 수 있습니다.',
+    },
+  ]
+
+  const turningRising = turnDelta >= 0
+  const turningPoint: NewYearTurningPoint = {
+    when: turnDelta === 0
+      ? `${turn.month}월이 2027년 흐름이 가장 또렷해지는 시기로 나타납니다.`
+      : `${turn.month}월 전후로 한 해의 리듬이 바뀌기 쉬운 전환점이 열립니다.`,
+    flow: turningRising
+      ? `${turn.energy} 결이 강해지며 움직임과 선택이 함께 빨라질 수 있습니다.`
+      : `${turn.energy} 결이 강해지며 속도를 줄이고 점검해야 하는 흐름이 커질 수 있습니다.`,
+    feel: turningRising
+      ? '중요한 제안이 들어오거나 미뤄 둔 일이 다시 움직이는 장면으로 체감될 수 있습니다.'
+      : '바쁜 일정과 감정이 한꺼번에 몰리는 장면으로 체감될 수 있습니다.',
+    use: turningRising
+      ? '이 시기에는 기회를 미루지 말고 조건만 확인한 뒤 한 걸음 움직이는 것이 좋습니다.'
+      : '이 시기에는 큰 결정을 미루고 건강과 관계의 여유부터 되찾는 것이 좋습니다.',
+  }
+
+  const months: NewYearMonthChapter[] = scored.map((m) => {
+    const lane = monthLane(m.score)
+    if (lane === 'move') {
+      return {
+        month: m.month,
+        grain: `${m.month}월은 ${m.energy} 결이 잘 맞는 달입니다.`,
+        point: '미뤄 둔 연락과 작은 실행을 이 달에 두는 편이 좋습니다.',
+        how: '중요한 일정은 넣되 자만해서 판을 한꺼번에 넓히지 않는 것이 좋습니다.',
+        lane,
+      }
+    }
+    if (lane === 'rest') {
+      return {
+        month: m.month,
+        grain: `${m.month}월은 ${m.energy} 결이 무겁게 느껴지기 쉬운 달입니다.`,
+        point: '큰 결정과 이동은 다음 흐름이 열리는 달로 미루는 편이 안전합니다.',
+        how: '현상 유지와 휴식 그리고 말수를 줄이는 쪽이 소모를 덜 수 있습니다.',
+        lane,
+      }
+    }
+    return {
+      month: m.month,
+      grain: `${m.month}월은 ${m.energy} 결 안에서 속도를 조절하는 달입니다.`,
+      point: '세운 계획의 조건을 다시 적어 보고 빠진 구멍을 메우는 달이 됩니다.',
+      how: '급한 판단과 충동적 소비를 피하고 한 가지씩 정리하며 보내는 것이 좋습니다.',
+      lane,
+    }
+  })
+
+  const map: NewYearMonthMapLane[] = [
+    {
+      lane: 'move',
+      title: '움직이기 좋은 시기',
+      months: moveMonths,
+      note: moveMonths.length
+        ? `${formatMonthList(moveMonths)}은 실행과 제안이 잘 맞는 달로 계산됩니다.`
+        : '올해는 크게 밀어붙이는 달보다 점검하는 달이 더 길게 나타납니다.',
+    },
+    {
+      lane: 'check',
+      title: '결정 전에 점검할 시기',
+      months: checkMonths,
+      note: checkMonths.length
+        ? `${formatMonthList(checkMonths)}은 방향을 바꾸기보다 조건을 다시 보는 달이 됩니다.`
+        : '올해는 중간 달보다 움직임과 휴식이 더 분명하게 갈립니다.',
+    },
+    {
+      lane: 'rest',
+      title: '무리하지 않는 것이 좋은 시기',
+      months: restMonths,
+      note: restMonths.length
+        ? `${formatMonthList(restMonths)}은 확장보다 회복이 이득인 달로 나타납니다.`
+        : '올해는 완전히 멈춰야 하는 달보다 움직임과 점검이 이어지는 해에 가깝습니다.',
+    },
+  ]
+
+  const remember = [
+    peak.month === dip.month
+      ? '기회가 와도 바로 넓히기보다 조건을 확인하기'
+      : `${peak.month}월처럼 흐름이 열리는 달에는 미루지 않고 한 걸음 움직이기`,
+    '사람의 말보다 실제 행동과 후속을 보기',
+    restMonths.length
+      ? `${formatMonthList(restMonths.slice(0, 2))}에는 규모를 키우지 않고 리듬을 지키기`
+      : '바쁜 주를 몰아넣지 말고 쉬는 날을 미리 비워 두기',
+  ]
+
+  return {
+    yearSentence: composeYearSentence(name, stemRel, branchRel),
+    threeFlows,
+    turningPoint,
+    fields: buildFieldChapters({
+      name,
+      result,
+      options,
+      stemRel,
+      branchRel,
+      peak,
+      second,
+      dip,
+      moveMonths,
+      checkMonths,
+      restMonths,
+      laterStronger,
+    }),
+    map,
+    months,
+    remember,
   }
 }

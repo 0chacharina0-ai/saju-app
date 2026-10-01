@@ -3,6 +3,7 @@
 import { useState, useMemo, type FormEvent } from 'react'
 import { Search, ChevronDown, Mail, Paperclip, Clock, Send, Circle as HelpCircle, MessageSquare } from 'lucide-react'
 import { FAQ_ITEMS, type FAQItem } from '@/lib/faq-data'
+import { cleanText } from '@/lib/text-utils'
 import Link from 'next/link'
 
 const CATEGORIES = ['전체', '사주/풀이', '결제/리포트', '무료 운세/타로', '보안'] as const
@@ -18,7 +19,7 @@ function FAQAccordion({ item }: { item: FAQItem }) {
       </button>
       {open && (
         <div className="border-t border-border p-4">
-          <p className="break-keep text-sm leading-relaxed text-muted-foreground">{item.answer}</p>
+          <p className="break-keep text-sm leading-relaxed text-muted-foreground">{cleanText(item.answer)}</p>
         </div>
       )}
     </div>

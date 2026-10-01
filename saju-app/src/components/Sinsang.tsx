@@ -8,7 +8,7 @@ export function Sinsang({ report }: { report: ReportData }) {
       <SectionTitle
         chapter="CHAPTER 3"
         title="신살 — 사주 속 특별한 자리들이 삶에 미치는 영향"
-        desc="어려운 전문 용어 대신, 각 신살이 일상과 관계에 어떤 실질적 영향을 주는지 풀어서 설명합니다."
+        desc="어려운 전문 용어 대신 각 신살이 일상과 관계에 어떤 실질적 영향을 주는지 풀어서 설명합니다."
       />
       <div className="grid sm:grid-cols-2 gap-4">
         {report.sinsang.map((s) => (

@@ -190,6 +190,10 @@ export const REGIONS: RegionEntry[] = [
   { name: '성남', offsetMin: -31, longitude: 127.1 },
   { name: '고양', offsetMin: -32, longitude: 126.8 },
   { name: '용인', offsetMin: -30, longitude: 127.2 },
+  { name: '부천', offsetMin: -31, longitude: 126.8 },
+  { name: '안양', offsetMin: -31, longitude: 126.95 },
+  { name: '안산', offsetMin: -31, longitude: 126.8 },
+  { name: '평택', offsetMin: -31, longitude: 127.1 },
   // 강원도
   { name: '춘천', offsetMin: -28, longitude: 127.7 },
   { name: '원주', offsetMin: -29, longitude: 127.9 },
@@ -204,6 +208,10 @@ export const REGIONS: RegionEntry[] = [
   { name: '충주', offsetMin: -29, longitude: 127.9 },
   { name: '서산', offsetMin: -34, longitude: 126.5 },
   { name: '홍성', offsetMin: -34, longitude: 126.6 },
+  { name: '아산', offsetMin: -31, longitude: 127.0 },
+  { name: '공주', offsetMin: -32, longitude: 127.1 },
+  { name: '논산', offsetMin: -33, longitude: 127.1 },
+  { name: '제천', offsetMin: -29, longitude: 128.2 },
   // 경상도
   { name: '대구', offsetMin: -27, longitude: 128.6 },
   { name: '부산', offsetMin: -24, longitude: 129 },
@@ -214,6 +222,14 @@ export const REGIONS: RegionEntry[] = [
   { name: '안동', offsetMin: -28, longitude: 128.7 },
   { name: '구미', offsetMin: -28, longitude: 128.3 },
   { name: '김천', offsetMin: -29, longitude: 128.1 },
+  { name: '진해', offsetMin: -25, longitude: 128.7 },
+  { name: '울릉', offsetMin: -16, longitude: 130.9 },
+  { name: '영주', offsetMin: -28, longitude: 128.6 },
+  { name: '거제', offsetMin: -25, longitude: 128.6 },
+  { name: '통영', offsetMin: -25, longitude: 128.4 },
+  { name: '진주', offsetMin: -29, longitude: 128.1 },
+  { name: '김해', offsetMin: -24, longitude: 128.9 },
+  { name: '양산', offsetMin: -24, longitude: 129.0 },
   // 전라도
   { name: '광주', offsetMin: -38, longitude: 126.9 },
   { name: '전주', offsetMin: -35, longitude: 127.1 },
@@ -223,6 +239,11 @@ export const REGIONS: RegionEntry[] = [
   { name: '광양', offsetMin: -35, longitude: 127.7 },
   { name: '나주', offsetMin: -38, longitude: 126.7 },
   { name: '해남', offsetMin: -40, longitude: 126.6 },
+  { name: '보성', offsetMin: -32, longitude: 127.1 },
+  { name: '군산', offsetMin: -38, longitude: 126.7 },
+  { name: '익산', offsetMin: -38, longitude: 126.95 },
+  { name: '정읍', offsetMin: -38, longitude: 126.85 },
+  { name: '남원', offsetMin: -35, longitude: 127.4 },
   // 제주
   { name: '제주', offsetMin: -47, longitude: 126.5 },
   { name: '서귀포', offsetMin: -47, longitude: 126.5 },
@@ -238,6 +259,10 @@ export const REGION_GROUPS: RegionGroup[] = [
       { name: '성남', offsetMin: -31, longitude: 127.1 },
       { name: '고양', offsetMin: -32, longitude: 126.8 },
       { name: '용인', offsetMin: -30, longitude: 127.2 },
+      { name: '부천', offsetMin: -31, longitude: 126.8 },
+      { name: '안양', offsetMin: -31, longitude: 126.95 },
+      { name: '안산', offsetMin: -31, longitude: 126.8 },
+      { name: '평택', offsetMin: -31, longitude: 127.1 },
     ],
   },
   {
@@ -260,6 +285,10 @@ export const REGION_GROUPS: RegionGroup[] = [
       { name: '충주', offsetMin: -29, longitude: 127.9 },
       { name: '서산', offsetMin: -34, longitude: 126.5 },
       { name: '홍성', offsetMin: -34, longitude: 126.6 },
+      { name: '아산', offsetMin: -31, longitude: 127.0 },
+      { name: '공주', offsetMin: -32, longitude: 127.1 },
+      { name: '논산', offsetMin: -33, longitude: 127.1 },
+      { name: '제천', offsetMin: -29, longitude: 128.2 },
     ],
   },
   {
@@ -274,6 +303,14 @@ export const REGION_GROUPS: RegionGroup[] = [
       { name: '안동', offsetMin: -28, longitude: 128.7 },
       { name: '구미', offsetMin: -28, longitude: 128.3 },
       { name: '김천', offsetMin: -29, longitude: 128.1 },
+      { name: '진해', offsetMin: -25, longitude: 128.7 },
+      { name: '울릉', offsetMin: -16, longitude: 130.9 },
+      { name: '영주', offsetMin: -28, longitude: 128.6 },
+      { name: '거제', offsetMin: -25, longitude: 128.6 },
+      { name: '통영', offsetMin: -25, longitude: 128.4 },
+      { name: '진주', offsetMin: -29, longitude: 128.1 },
+      { name: '김해', offsetMin: -24, longitude: 128.9 },
+      { name: '양산', offsetMin: -24, longitude: 129.0 },
     ],
   },
   {
@@ -287,6 +324,11 @@ export const REGION_GROUPS: RegionGroup[] = [
       { name: '광양', offsetMin: -35, longitude: 127.7 },
       { name: '나주', offsetMin: -38, longitude: 126.7 },
       { name: '해남', offsetMin: -40, longitude: 126.6 },
+      { name: '보성', offsetMin: -32, longitude: 127.1 },
+      { name: '군산', offsetMin: -38, longitude: 126.7 },
+      { name: '익산', offsetMin: -38, longitude: 126.95 },
+      { name: '정읍', offsetMin: -38, longitude: 126.85 },
+      { name: '남원', offsetMin: -35, longitude: 127.4 },
     ],
   },
   {
@@ -348,7 +390,7 @@ export const BIORHYTHM_QUESTIONS: BioQuestion[] = [
     options: [
       '사람이 많고 활기찬 곳 (북적한 공간)',
       '조용하고 정돈된 곳 (서재, 카페)',
-      '자연과 함께하는 곳 (산, 바다, 공원)',
+      '자연과 함께하는 곳 (산 바다 공원)',
       '새로운 자극이 많은 곳 (여행, 도시)',
       '익숙하고 안정적인 공간 (내 방, 집)',
     ],
@@ -377,14 +419,14 @@ export const BIORHYTHM_QUESTIONS: BioQuestion[] = [
 
 export const BOUNDARY_QUESTIONS: BioQuestion[] = [
   {
-    question: '당신의 출생 시간이 두 시(時)의 경계에 있을 때, 어느 쪽 성향이 더 강하게 나타나나요?',
+    question: '당신의 출생 시간이 두 시(時)의 경계에 있을 때 어느 쪽 성향이 더 강하게 나타나나요?',
     options: [
       '앞선 시(時)의 기운이 더 강하게 나타난다',
       '뒤따른 시(時)의 기운이 더 강하게 나타난다',
     ],
   },
   {
-    question: '어릴 적부터 현재까지, 내 성격의 핵심이 변하지 않았다고 느끼는 기운은?',
+    question: '어릴 적부터 현재까지 내 성격의 핵심이 변하지 않았다고 느끼는 기운은?',
     options: [
       '표준시 기준의 사주 기운이 내 본질과 더 맞다',
       '지방시 기준의 사주 기운이 내 본질과 더 맞다',
@@ -669,44 +711,26 @@ function detectInteractions(pillars: Pillar[]): Interaction[] {
   }
 
   // 귀문관 — check if any branch matches the day stem's 귀문관 branches
-  const dayStem = positions[2].stem
-  const guiMenBranches = GUI_MEN_GUAN[dayStem]
-  if (guiMenBranches) {
-    for (const pos of positions) {
-      if (guiMenBranches.includes(pos.branch) && pos.name !== '일주') {
+const dayStem = positions[2].stem
+const guiMenBranches = GUI_MEN_GUAN[dayStem]
+if (guiMenBranches) {
+for (const pos of positions) {
+if (guiMenBranches.includes(pos.branch) && pos.name !== '일주') {
         interactions.push({
           type: '귀문관',
           desc: `${pos.name}(${pos.branch})에 귀문관이 있어 예민한 직관과 신비로운 기운이 작용합니다.`,
           pillars: [pos.name],
         })
-      }
-    }
-  }
+}
+}
+}
 
-  return interactions
+return interactions
 }
 
 // ============================================================
 // Hour boundary detection
 // ============================================================
-
-export function isNearHourBoundary(hour: number, offsetMin: number): boolean {
-  // The 12 branches each cover 2 hours: 子(23-1), 丑(1-3), 寅(3-5), 卯(5-7), 辰(7-9), 巳(9-11),
-  // 午(11-13), 未(13-15), 申(15-17), 酉(17-19), 戌(19-21), 亥(21-23)
-  // Apply offset and check if we're within ±15 minutes of a boundary
-  const adjustedMinutes = ((hour * 60 + offsetMin) % 1440 + 1440) % 1440
-  // Boundaries at odd hours: 1:00, 3:00, 5:00, 7:00, 9:00, 11:00, 13:00, 15:00, 17:00, 19:00, 21:00, 23:00
-  // Also 子 boundary at 23:00 and 1:00
-  const boundaries = [0, 60, 180, 300, 420, 540, 660, 780, 900, 1020, 1140, 1380, 1440] // 23:00 = 1380, 0:00 = 0/1440
-  const threshold = 20 // 20 minutes
-  for (const b of boundaries) {
-    const diff = Math.abs(adjustedMinutes - b)
-    if (diff <= threshold || diff >= 1440 - threshold) {
-      return true
-    }
-  }
-  return false
-}
 
 // ============================================================
 // Main calculation
@@ -717,23 +741,79 @@ export interface SajuInput {
   month: number
   day: number
   hour: number // -1 if unknown
+  minute?: number // 0-59, ignored when hour < 0
   calendar: 'solar' | 'lunar' | 'lunar-leap'
   cityOffsetMin: number
   gender: 'male' | 'female'
 }
 
+export function formatClockTime(hour: number, minute: number): string {
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
+export function parseClockTime(hourText: string, minuteText: string): { hour: number; minute: number } | null {
+  if (!/^\d{1,2}$/.test(hourText.trim()) || !/^\d{1,2}$/.test(minuteText.trim())) return null
+  const hour = Number(hourText.trim())
+  const minute = Number(minuteText.trim())
+  if (!Number.isInteger(hour) || !Number.isInteger(minute)) return null
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null
+  return { hour, minute }
+}
+
+/** 실제 시계 시각으로 시진(자시~해시) 이름을 구한다. 시각 자체를 바꾸지 않는다. */
+export function shiChenLabel(hour: number, minute: number): string {
+  const t = hour * 60 + minute
+  if (t >= 23 * 60 || t < 60) return '자시'
+  if (t < 3 * 60) return '축시'
+  if (t < 5 * 60) return '인시'
+  if (t < 7 * 60) return '묘시'
+  if (t < 9 * 60) return '진시'
+  if (t < 11 * 60) return '사시'
+  if (t < 13 * 60) return '오시'
+  if (t < 15 * 60) return '미시'
+  if (t < 17 * 60) return '신시'
+  if (t < 19 * 60) return '유시'
+  if (t < 21 * 60) return '술시'
+  return '해시'
+}
+
+function clockMinutes(hour: number, minute: number): number {
+  return hour * 60 + minute
+}
+
+// ============================================================
+// Hour boundary detection
+// ============================================================
+
+export function isNearHourBoundary(hour: number, offsetMin: number, minute = 0): boolean {
+// The 12 branches each cover 2 hours: 子(23-1) 丑(1-3) 寅(3-5) 卯(5-7) 辰(7-9) 巳(9-11)
+// 午(11-13) 未(13-15) 申(15-17) 酉(17-19) 戌(19-21) 亥(21-23)
+// Apply offset and check if we're within ±20 minutes of a 시지 boundary
+  const adjustedMinutes = ((clockMinutes(hour, minute) + offsetMin) % 1440 + 1440) % 1440
+  const boundaries = [60, 180, 300, 420, 540, 660, 780, 900, 1020, 1140, 1260, 1380]
+  const threshold = 20
+  for (const b of boundaries) {
+    const diff = Math.abs(adjustedMinutes - b)
+    if (diff <= threshold || diff >= 1440 - threshold) {
+      return true
+    }
+  }
+  return false
+}
+
 function getSolarFromInput(input: SajuInput): Solar {
-  const { year, month, day, hour, calendar, cityOffsetMin } = input
+  const { year, month, day, hour, calendar } = input
   const effectiveHour = hour < 0 ? 12 : hour
+  const effectiveMinute = hour < 0 ? 0 : Math.min(59, Math.max(0, input.minute ?? 0))
 
   if (calendar === 'solar') {
-    return Solar.fromYmdHms(year, month, day, effectiveHour, 0, 0)
+    return Solar.fromYmdHms(year, month, day, effectiveHour, effectiveMinute, 0)
   }
 
   // Lunar conversion: lunar month can be negative for leap months
   // For 'lunar', month is positive; for 'lunar-leap', use negative month
   const lunarMonth = calendar === 'lunar-leap' ? -month : month
-  const lunar = Lunar.fromYmdHms(year, lunarMonth, day, effectiveHour, 0, 0)
+  const lunar = Lunar.fromYmdHms(year, lunarMonth, day, effectiveHour, effectiveMinute, 0)
   return lunar.getSolar()
 }
 

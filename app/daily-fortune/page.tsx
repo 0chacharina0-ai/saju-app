@@ -1,238 +1,442 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { Sun, Sparkles, RotateCcw, ArrowRight, Star, TrendingUp, Heart, Coins, Shield } from 'lucide-react'
-import { CosmicBackground } from '@/components/cosmic-background'
+import { useEffect, useState } from 'react'
+import {
+  Sun,
+  Sparkles,
+  RotateCcw,
+  ArrowRight,
+  Star,
+  TrendingUp,
+  Heart,
+  Coins,
+  Shield,
+  Briefcase,
+  Users,
+  BookOpen,
+  Home,
+  Mars,
+  Venus,
+  Clock,
+} from 'lucide-react'
+import { toMeaningParagraphs } from '@/lib/text-utils'
+import { parseClockTime } from '@/lib/saju'
+import { BirthClockFields, BIRTH_CLOCK_ERROR } from '@/components/birth-clock-fields'
+import {
+  generateDailyFortune,
+  type DailyFortuneInput,
+  type DailyFortuneResult,
+} from '@/lib/daily-fortune'
+import { CosmicGuardian } from '@/components/cosmic-guardian'
 
 const YEARS = Array.from({ length: 100 }, (_, i) => new Date().getFullYear() - i)
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1)
+const STORAGE_KEY = 'daily-fortune-profile'
 
-type DailyFortune = {
-  overall: number
-  luck: string
-  caution: string
-  bestTime: string
-  worstTime: string
-  color: string
-  number: number
-  direction: string
-  advice: string
-  love: string
-  wealth: string
-  health: string
+function CosmicProse({ text, className = '' }: { text: string; className?: string }) {
+  const paragraphs = toMeaningParagraphs(text)
+  return (
+    <div className={`cosmic-prose ${className}`.trim()}>
+      {paragraphs.map((paragraph, index) => (
+        <p key={index}>{paragraph}</p>
+      ))}
+    </div>
+  )
 }
 
-const FORTUNE_POOL: DailyFortune[] = [
-  {
-    overall: 85, luck: '오늘은 새로운 기운이 들어오는 날입니다. 시작하는 일이 순조롭게 흘러갑니다.',
-    caution: '너무 빠른 속도에 휩쓸리지 마세요. 한 박자 쉬는 것이 더 큰 성과를 만듭니다.',
-    bestTime: '오전 10시 ~ 12시', worstTime: '오후 3시 ~ 5시',
-    color: '연두색', number: 3, direction: '동쪽',
-    advice: '오늘은 새로운 사람에게 먼저 다가가세요. 작은 인사가 큰 인연의 시작이 됩니다.',
-    love: '솔로라면 오늘 만나는 사람에게 마음을 열어보세요. 연애 중이라면 작은 이벤트가 관계를 깊게 만듭니다.',
-    wealth: '작은 투자나 새로운 아이디어가 긍정적 신호를 보냅니다. 다만 큰 금액은 내일로 미루세요.',
-    health: '에너지가 충만한 날입니다. 가벼운 운동이나 산책이 효과가 좋습니다.',
-  },
-  {
-    overall: 72, luck: '안정의 기운이 흐르지만 약간의 정체감이 있을 수 있습니다. 기다림이 필요한 날입니다.',
-    caution: '조급함이 가장 큰 적입니다. 서두르지 말고 한 걸음씩 나아가세요.',
-    bestTime: '오후 1시 ~ 3시', worstTime: '오전 7시 ~ 9시',
-    color: '네이비', number: 6, direction: '북쪽',
-    advice: '오늘은 정리하는 날입니다. 책상을 정리하고 마음을 정돈하면 내일의 방향이 보입니다.',
-    love: '관계에서 약간의 거리감이 있을 수 있습니다. 다급하게 다가가지 말고 자연스럽게 기다리세요.',
-    wealth: '지출이 예상되는 날입니다. 충동구매를 피하고 필요한 것만 구입하세요.',
-    health: '소화기가 약간 예민합니다. 자극적인 음식을 피하고 따뜻한 차를 드세요.',
-  },
-  {
-    overall: 90, luck: '오늘은 빛이 가득한 날입니다. 기다리던 소식이나 기회가 찾아올 수 있습니다.',
-    caution: '기쁨에 겨워 약속을 너무 많이 잡지 마세요. 에너지를 아껴두는 것이 중요합니다.',
-    bestTime: '오전 9시 ~ 11시', worstTime: '밤 10시 이후',
-    color: '주황색', number: 7, direction: '남쪽',
-    advice: '오늘은 빛나야 할 자리에 가세요. 발표나 미팅이 있다면 자신감을 가지고 임하세요.',
-    love: '가장 빛나는 날입니다. 솔로라면 새로운 만남의 기운이 강하고 연애 중이라면 관계가 한층 깊어집니다.',
-    wealth: '재물의 기운이 강합니다. 다만 들어오는 돈보다 나가는 돈을 먼저 점검하세요.',
-    health: '활기가 넘치는 날입니다. 야외 활동이나 운동이 에너지를 더해줍니다.',
-  },
-  {
-    overall: 65, luck: '내면을 돌보는 날입니다. 바쁜 일상에서 잠시 멈춰 자신을 점검하는 시간이 필요합니다.',
-    caution: '감정이 출렁일 수 있습니다. 중요한 결정은 내일로 미루는 것이 안전합니다.',
-    bestTime: '저녁 7시 ~ 9시', worstTime: '오전 8시 ~ 10시',
-    color: '보라색', number: 2, direction: '서쪽',
-    advice: '오늘은 혼자만의 시간을 가지세요. 명상이나 독서가 마음을 안정시킵니다.',
-    love: '감정이 예민한 날입니다. 다툼을 피하고 부드러운 말을 쓰세요. 솔로라면 하루를 조용히 보내는 것이 좋습니다.',
-    wealth: '금전적 결정을 미루는 것이 유리합니다. 오늘은 관찰만 하고 행동은 내일로.',
-    health: '수면이 부족할 수 있습니다. 일찍 자고 충분히 쉬세요. 물을 자주 드세요.',
-  },
-  {
-    overall: 78, luck: '균형의 기운이 흐릅니다. 일과 휴식의 균형을 잡으면 하루가 안정적으로 흘러갑니다.',
-    caution: '한 가지에 너무 몰두하면 다른 것을 놓칠 수 있습니다. 균형이 오늘의 핵심입니다.',
-    bestTime: '오후 2시 ~ 4시', worstTime: '새벽 1시 ~ 3시',
-    color: '베이지', number: 5, direction: '중앙',
-    advice: '오늘은 규칙을 지키세요. 식사 시간 수면 시간 약속 시간을 정해두면 하루가 안정됩니다.',
-    love: '안정적인 관계가 더 깊어지는 날입니다. 기혼이라면 배우자와 따뜻한 대화를 나누세요.',
-    wealth: '안정적인 자산 관리가 유리한 날입니다. 장기 투자를 점검해보세요.',
-    health: '위장이 안정되는 날입니다. 규칙적 식사가 가장 중요합니다.',
-  },
+const AREA_CARDS: {
+  key: keyof DailyFortuneResult['areas']
+  title: string
+  icon: typeof Heart
+  tone: string
+}[] = [
+  { key: 'love', title: '연애운', icon: Heart, tone: 'text-rose-400' },
+  { key: 'wealth', title: '재물운', icon: Coins, tone: 'text-amber-400' },
+  { key: 'career', title: '직장·커리어운', icon: Briefcase, tone: 'text-sky-300' },
+  { key: 'social', title: '대인관계운', icon: Users, tone: 'text-violet-300' },
+  { key: 'study', title: '학업·시험운', icon: BookOpen, tone: 'text-teal-200' },
+  { key: 'family', title: '가정·생활운', icon: Home, tone: 'text-orange-200' },
+  { key: 'health', title: '건강운', icon: Shield, tone: 'text-emerald-400' },
 ]
 
 export default function DailyFortunePage() {
-  const [fortune, setFortune] = useState<DailyFortune | null>(null)
+  const [fortune, setFortune] = useState<DailyFortuneResult | null>(null)
+  const [gender, setGender] = useState<DailyFortuneInput['gender']>('female')
+  const [calendar, setCalendar] = useState<DailyFortuneInput['calendar']>('solar')
   const [birthYear, setBirthYear] = useState('')
   const [birthMonth, setBirthMonth] = useState('')
   const [birthDay, setBirthDay] = useState('')
-  const [date] = useState(() => {
-    const d = new Date()
-    return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`
-  })
+  const [hourText, setHourText] = useState('')
+  const [minuteText, setMinuteText] = useState('')
+  const [unknownHour, setUnknownHour] = useState(false)
+  const [timeError, setTimeError] = useState('')
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    const saved = localStorage.getItem('daily-fortune-birth')
-    if (saved) {
-      try {
-        const { y, m, d } = JSON.parse(saved)
-        setBirthYear(String(y))
-        setBirthMonth(String(m))
-        setBirthDay(String(d))
-      } catch { /* ignore */ }
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (!saved) return
+    try {
+      const parsed = JSON.parse(saved) as Partial<DailyFortuneInput> & { y?: number; m?: number; d?: number }
+      if (parsed.gender === 'male' || parsed.gender === 'female') setGender(parsed.gender)
+      if (parsed.calendar === 'solar' || parsed.calendar === 'lunar' || parsed.calendar === 'lunar-leap') {
+        setCalendar(parsed.calendar)
+      }
+      const year = parsed.year ?? parsed.y
+      const month = parsed.month ?? parsed.m
+      const day = parsed.day ?? parsed.d
+      if (year) setBirthYear(String(year))
+      if (month) setBirthMonth(String(month))
+      if (day) setBirthDay(String(day))
+      if (typeof parsed.hour === 'number') {
+        if (parsed.hour < 0) {
+          setUnknownHour(true)
+          setHourText('')
+          setMinuteText('')
+        } else {
+          setUnknownHour(false)
+          setHourText(String(parsed.hour).padStart(2, '0'))
+          const minute = typeof parsed.minute === 'number' ? parsed.minute : 0
+          setMinuteText(String(minute).padStart(2, '0'))
+        }
+      }
+    } catch {
+      /* ignore */
     }
   }, [])
 
-  const drawFortune = () => {
-    if (birthYear && birthMonth && birthDay) {
-      localStorage.setItem('daily-fortune-birth', JSON.stringify({ y: birthYear, m: birthMonth, d: birthDay }))
+  const buildInput = (): DailyFortuneInput | 'date' | 'time' => {
+    const year = Number(birthYear)
+    const month = Number(birthMonth)
+    const day = Number(birthDay)
+    if (!year || !month || !day) return 'date'
+    if (unknownHour) {
+      return { gender, year, month, day, hour: -1, minute: 0, calendar }
     }
-    const idx = Math.floor(Math.random() * FORTUNE_POOL.length)
-    setFortune(FORTUNE_POOL[idx])
+    const parsed = parseClockTime(hourText, minuteText)
+    if (!parsed) return 'time'
+    return {
+      gender,
+      year,
+      month,
+      day,
+      hour: parsed.hour,
+      minute: parsed.minute,
+      calendar,
+    }
   }
 
-  const scoreColor = (s: number) => s >= 85 ? 'text-emerald-400' : s >= 70 ? 'text-amber-400' : 'text-rose-400'
-  const scoreBg = (s: number) => s >= 85 ? 'from-emerald-500 to-green-500' : s >= 70 ? 'from-amber-500 to-yellow-500' : 'from-rose-500 to-red-500'
+  const drawFortune = () => {
+    const input = buildInput()
+    if (input === 'date') {
+      setTimeError('')
+      setError('성별과 생년월일을 모두 선택해 주세요.')
+      return
+    }
+    if (input === 'time') {
+      setError('')
+      setTimeError(BIRTH_CLOCK_ERROR)
+      return
+    }
+    setError('')
+    setTimeError('')
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(input))
+    setFortune(generateDailyFortune(input))
+  }
+
+  useEffect(() => {
+    if (!fortune) return
+    const frame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+      document.documentElement.scrollTop = 0
+      document.body.scrollTop = 0
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [fortune])
+
+  const goToInputScreen = () => {
+    setFortune(null)
+    setError('')
+    setTimeError('')
+    setGender('female')
+    setCalendar('solar')
+    setBirthYear('')
+    setBirthMonth('')
+    setBirthDay('')
+    setHourText('')
+    setMinuteText('')
+    setUnknownHour(false)
+  }
+
+  const scoreColor = (s: number) => (s >= 85 ? 'text-emerald-400' : s >= 70 ? 'text-amber-400' : 'text-rose-400')
+  const scoreBg = (s: number) =>
+    s >= 85 ? 'from-emerald-500 to-green-500' : s >= 70 ? 'from-amber-500 to-yellow-500' : 'from-rose-500 to-red-500'
 
   return (
     <main className="cosmic-bg">
-      <CosmicBackground />
-
-      <section className="cosmic-section mx-auto max-w-2xl scroll-mt-20">
-        <div className="cosmic-header cosmic-anim mb-12">
+      <section className="cosmic-section mx-auto max-w-4xl scroll-mt-20">
+        <div className="cosmic-header cosmic-anim mb-8 sm:mb-10">
           <Sun className="cosmic-icon text-primary" />
           <span className="cosmic-eyebrow">Daily Fortune</span>
           <h2 className="cosmic-title">오늘의 운세 & 일상 개운법</h2>
-          <p className="cosmic-subtitle">오늘 하루 나를 둘러싼 오행의 흐름과 일일 운세를 확인해 보세요.</p>
+          <p className="cosmic-subtitle">
+            성별과 생년월일 태어난 시간을 바탕으로 오늘 하루의 종합 흐름과 분야별 운세를 살펴보세요.
+          </p>
         </div>
 
         {!fortune ? (
-          <div className="cosmic-card cosmic-anim cosmic-anim-1 p-6 sm:p-8 text-center">
-            <div className="mb-6 text-6xl">☀️</div>
-            <p className="mb-6 break-keep text-sm text-muted-foreground">오늘의 기운을 받아보세요. 자정을 넘기면 새로운 운세로 갱신됩니다.</p>
-            <div className="mb-6 space-y-3 text-left">
-              <label className="cosmic-label">생년월일</label>
-              <div className="grid grid-cols-3 gap-3">
-                <select value={birthYear} onChange={(e) => setBirthYear(e.target.value)} className="cosmic-select">
-                  <option value="">연도</option>
-                  {YEARS.map((y) => (<option key={y} value={y}>{y}년</option>))}
-                </select>
-                <select value={birthMonth} onChange={(e) => setBirthMonth(e.target.value)} className="cosmic-select">
-                  <option value="">월</option>
-                  {MONTHS.map((m) => (<option key={m} value={m}>{m}월</option>))}
-                </select>
-                <select value={birthDay} onChange={(e) => setBirthDay(e.target.value)} className="cosmic-select">
-                  <option value="">일</option>
-                  {DAYS.map((d) => (<option key={d} value={d}>{d}일</option>))}
-                </select>
-              </div>
-              <p className="text-xs text-muted-foreground/60">입력한 생년월일은 다음 방문 시 자동으로 불러옵니다.</p>
+          <div className="cosmic-card cosmic-anim cosmic-anim-1 p-5 sm:p-8">
+            <div className="mb-6 text-center text-6xl">☀️</div>
+            <div className="mb-6 text-center">
+              <CosmicProse
+                className="mx-auto text-muted-foreground"
+                text="오늘의 기운을 받아보세요. 같은 날 같은 정보로는 같은 흐름이 열려요. 자정을 넘기면 새로운 하루의 운세로 갱신됩니다."
+              />
             </div>
-            <button
-              type="button"
-              onClick={drawFortune}
-              className="cosmic-btn"
-            >
-              <Sparkles className="size-5" /> 오늘의 운세 확인하기
-            </button>
+
+            <div className="space-y-5 text-left">
+              <div>
+                <p className="cosmic-label">성별</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setGender('male')}
+                    aria-pressed={gender === 'male'}
+                    data-active={gender === 'male'}
+                    className="cosmic-toggle"
+                  >
+                    <Mars className="size-4" /> 남성
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGender('female')}
+                    aria-pressed={gender === 'female'}
+                    data-active={gender === 'female'}
+                    className="cosmic-toggle"
+                  >
+                    <Venus className="size-4" /> 여성
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <p className="cosmic-label">달력 기준</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      ['solar', '양력'],
+                      ['lunar', '음력'],
+                      ['lunar-leap', '음력(윤달)'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setCalendar(value)}
+                      aria-pressed={calendar === value}
+                      data-active={calendar === value}
+                      className="cosmic-toggle"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="cosmic-label">생년월일</label>
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                  <select value={birthYear} onChange={(e) => setBirthYear(e.target.value)} className="cosmic-select">
+                    <option value="">연도</option>
+                    {YEARS.map((y) => (
+                      <option key={y} value={y}>
+                        {y}년
+                      </option>
+                    ))}
+                  </select>
+                  <select value={birthMonth} onChange={(e) => setBirthMonth(e.target.value)} className="cosmic-select">
+                    <option value="">월</option>
+                    {MONTHS.map((m) => (
+                      <option key={m} value={m}>
+                        {m}월
+                      </option>
+                    ))}
+                  </select>
+                  <select value={birthDay} onChange={(e) => setBirthDay(e.target.value)} className="cosmic-select">
+                    <option value="">일</option>
+                    {DAYS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}일
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <span className="cosmic-label">
+                  <Clock className="size-4" /> 태어난 시간
+                </span>
+                <BirthClockFields
+                  hourText={hourText}
+                  minuteText={minuteText}
+                  onHourText={(value) => {
+                    setHourText(value)
+                    setTimeError('')
+                  }}
+                  onMinuteText={(value) => {
+                    setMinuteText(value)
+                    setTimeError('')
+                  }}
+                  unknown={unknownHour}
+                  onUnknownChange={(checked) => {
+                    setUnknownHour(checked)
+                    setTimeError('')
+                  }}
+                  error={timeError}
+                  unknownLabel="태어난 시간을 잘 모르겠어요"
+                  idPrefix="daily-birth"
+                />
+              </div>
+
+              <p className="text-sm text-muted-foreground/80">
+                입력한 정보는 다음 방문 때 불러오고 오늘의 결과 조합에 실제로 반영돼요.
+              </p>
+            </div>
+
+            {error && <p className="mt-4 text-center text-sm text-rose-400">{error}</p>}
+
+            <div className="mt-6 text-center">
+              <button type="button" onClick={drawFortune} className="cosmic-btn">
+                <Sparkles className="size-5" /> 오늘의 운세 확인하기
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="space-y-6 cosmic-anim">
-            {/* Overall score */}
-            <div className="cosmic-card p-6 sm:p-8 text-center">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/70">오늘의 종합 운세 점수</p>
-              <p className={`mt-2 text-5xl font-bold ${scoreColor(fortune.overall)}`}>{fortune.overall}<span className="text-2xl">점</span></p>
-              <p className="break-keep mt-4 text-sm leading-relaxed text-foreground/90">{fortune.luck}</p>
+          <div className="space-y-5 cosmic-anim sm:space-y-6" style={{ overflowAnchor: 'none' }}>
+            <div className="flex flex-col items-center gap-4">
+              <CosmicGuardian
+                id="mercury"
+                role="daily"
+                size="guide"
+                mobileSize="xl"
+                bubble="오늘의 흐름을 같이 살펴볼까요?"
+                bubbleSide="end"
+                bubbleLayout="stack"
+                bubbleAlways
+                greet
+              />
+              <div className="relative z-10 text-center">
+                <p className="text-sm text-muted-foreground">{fortune.dateLabel} · 오늘의 운세</p>
+                <p className="mt-1 text-sm text-primary/90">{fortune.usedProfile}</p>
+              </div>
             </div>
 
-            {/* Score bar */}
-            <div className="cosmic-card p-5">
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-sm font-medium text-foreground/90">오늘의 운세 지수</span>
-                <span className={`text-sm font-bold ${scoreColor(fortune.overall)}`}>{fortune.overall}%</span>
-              </div>
-              <div className="h-3 overflow-hidden rounded-full bg-secondary/40">
-                <div className={`h-full rounded-full bg-gradient-to-r ${scoreBg(fortune.overall)} transition-all duration-700`} style={{ width: `${fortune.overall}%` }} />
-              </div>
-            </div>
-
-            {/* Luck & caution */}
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="cosmic-card p-5">
-                <p className="mb-2 flex items-center gap-2 text-sm font-bold text-emerald-400"><TrendingUp className="size-4" /> 좋은 시간대</p>
-                <p className="break-keep text-sm text-foreground/85">{fortune.bestTime}</p>
+              <div className="cosmic-card px-5 py-5 text-center sm:p-6">
+                <p className="text-sm font-semibold uppercase tracking-wider text-muted-foreground/80">오늘의 행운점수</p>
+                <p className={`mt-2 text-5xl font-bold ${scoreColor(fortune.overall)}`}>
+                  {fortune.overall}
+                  <span className="text-2xl">점</span>
+                </p>
               </div>
-              <div className="cosmic-card p-5">
-                <p className="mb-2 flex items-center gap-2 text-sm font-bold text-rose-400"><Shield className="size-4" /> 주의 시간대</p>
-                <p className="break-keep text-sm text-foreground/85">{fortune.worstTime}</p>
+              <div className="cosmic-card flex flex-col justify-center p-5 sm:p-6">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-base font-medium text-foreground/90">오늘의 운세 지수</span>
+                  <span className={`text-base font-bold ${scoreColor(fortune.overall)}`}>{fortune.overall}%</span>
+                </div>
+                <div className="h-3 overflow-hidden rounded-full bg-secondary/40">
+                  <div
+                    className={`h-full rounded-full bg-gradient-to-r ${scoreBg(fortune.overall)} transition-all duration-700`}
+                    style={{ width: `${fortune.overall}%` }}
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Lucky items */}
-            <div className="cosmic-card p-5">
-              <p className="mb-3 flex items-center gap-2 text-sm font-bold text-primary"><Star className="size-4" /> 오늘의 행운 아이템</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="cosmic-card p-5 sm:p-6">
+                <p className="mb-2 flex items-center gap-2 text-base font-bold text-emerald-400">
+                  <TrendingUp className="size-4" /> 좋은 시간대
+                </p>
+                <p className="text-base text-foreground/85">{fortune.bestTime}</p>
+              </div>
+              <div className="cosmic-card p-5 sm:p-6">
+                <p className="mb-2 flex items-center gap-2 text-base font-bold text-rose-400">
+                  <Shield className="size-4" /> 주의 시간대
+                </p>
+                <p className="text-base text-foreground/85">{fortune.worstTime}</p>
+              </div>
+            </div>
+
+            <div className="cosmic-card p-5 sm:p-6">
+              <p className="mb-3 flex items-center gap-2 text-base font-bold text-primary">
+                <Star className="size-4" /> 오늘의 행운 아이템
+              </p>
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div className="rounded-xl border border-border bg-secondary/20 p-3">
-                  <p className="text-xs text-muted-foreground">행운의 색</p>
-                  <p className="mt-1 text-sm font-bold text-foreground">{fortune.color}</p>
+                  <p className="text-sm text-muted-foreground">행운의 색</p>
+                  <p className="mt-1 text-base font-bold text-foreground">{fortune.color}</p>
                 </div>
                 <div className="rounded-xl border border-border bg-secondary/20 p-3">
-                  <p className="text-xs text-muted-foreground">행운의 숫자</p>
-                  <p className="mt-1 text-sm font-bold text-foreground">{fortune.number}</p>
+                  <p className="text-sm text-muted-foreground">행운의 숫자</p>
+                  <p className="mt-1 text-base font-bold text-foreground">{fortune.number}</p>
                 </div>
                 <div className="rounded-xl border border-border bg-secondary/20 p-3">
-                  <p className="text-xs text-muted-foreground">행운의 방향</p>
-                  <p className="mt-1 text-sm font-bold text-foreground">{fortune.direction}</p>
+                  <p className="text-sm text-muted-foreground">행운의 방향</p>
+                  <p className="mt-1 text-base font-bold text-foreground">{fortune.direction}</p>
                 </div>
               </div>
             </div>
 
-            {/* Category fortunes */}
-            <div className="space-y-4">
-              <div className="cosmic-card p-5">
-                <p className="mb-2 flex items-center gap-2 text-sm font-bold text-rose-400"><Heart className="size-4" /> 연애운</p>
-                <p className="break-keep text-sm leading-relaxed text-foreground/85">{fortune.love}</p>
-              </div>
-              <div className="cosmic-card p-5">
-                <p className="mb-2 flex items-center gap-2 text-sm font-bold text-amber-400"><Coins className="size-4" /> 재물운</p>
-                <p className="break-keep text-sm leading-relaxed text-foreground/85">{fortune.wealth}</p>
-              </div>
-              <div className="cosmic-card p-5">
-                <p className="mb-2 flex items-center gap-2 text-sm font-bold text-emerald-400"><Shield className="size-4" /> 건강운</p>
-                <p className="break-keep text-sm leading-relaxed text-foreground/85">{fortune.health}</p>
+            <div className="cosmic-card px-5 py-5 sm:p-6">
+              <h3 className="mb-3 text-base font-bold text-foreground">오늘의 종합 운세</h3>
+              <CosmicProse text={fortune.summary.flow} />
+            </div>
+            <div className="cosmic-card px-5 py-5 sm:p-6">
+              <h3 className="mb-3 text-base font-bold text-emerald-400">좋은 흐름</h3>
+              <CosmicProse text={fortune.summary.bright} />
+            </div>
+            <div className="cosmic-card px-5 py-5 sm:p-6">
+              <h3 className="mb-3 text-base font-bold text-rose-400">주의해야 할 흐름</h3>
+              <CosmicProse text={fortune.summary.cautionFlow} />
+            </div>
+            <div className="cosmic-card px-5 py-5 sm:p-6">
+              <h3 className="mb-3 text-base font-bold text-teal-200">오늘 하루를 보내는 방법</h3>
+              <CosmicProse text={fortune.summary.howToSpend} />
+            </div>
+
+            <div>
+              <p className="mb-3 text-base font-bold text-foreground">세부 운세</p>
+              <div className="space-y-4">
+                {AREA_CARDS.map((area) => {
+                  const Icon = area.icon
+                  return (
+                    <div key={area.key} className="cosmic-card px-5 py-5 sm:p-6">
+                      <p className={`mb-3 flex items-center gap-2 text-base font-bold ${area.tone}`}>
+                        <Icon className="size-4" /> {area.title}
+                      </p>
+                      <CosmicProse text={fortune.areas[area.key]} />
+                    </div>
+                  )
+                })}
               </div>
             </div>
 
-            {/* Advice */}
-            <div className="cosmic-result-section text-center">
-              <p className="mb-2 flex items-center justify-center gap-2 text-sm font-bold text-primary"><Sparkles className="size-4" /> 오늘의 개운 조언</p>
-              <p className="break-keep text-sm leading-relaxed text-foreground/90">{fortune.advice}</p>
+            <div className="cosmic-result-section">
+              <p className="mb-3 flex items-center gap-2 text-base font-bold text-primary">
+                <Sparkles className="size-4" /> 오늘의 행운을 키우는 포인트
+              </p>
+              <CosmicProse text={fortune.advice} />
             </div>
 
-            {/* Caution */}
-            <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-5">
-              <p className="mb-2 text-sm font-bold text-rose-400">⚠ 주의사항</p>
-              <p className="break-keep text-sm leading-relaxed text-muted-foreground">{fortune.caution}</p>
+            <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 px-5 py-5 sm:p-6">
+              <p className="mb-3 text-base font-bold text-rose-400">오늘의 체크 포인트</p>
+              <CosmicProse text={fortune.caution} />
             </div>
 
-            {/* Actions */}
             <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-              <button type="button" onClick={drawFortune} className="cosmic-btn-secondary">
+              <button type="button" onClick={goToInputScreen} className="cosmic-btn-secondary">
                 <RotateCcw className="size-4" /> 다시 확인하기
               </button>
               <a href="/#saju-form" className="cosmic-btn">
@@ -240,7 +444,9 @@ export default function DailyFortunePage() {
               </a>
             </div>
 
-            <p className="break-keep text-center text-xs text-muted-foreground/60">※ 오늘의 운세는 참고용입니다. 더 깊은 분석은 정밀 사주 분석에서 확인하세요.</p>
+            <p className="break-keep text-center text-sm text-muted-foreground/70">
+              오늘의 운세는 참고용이에요. 더 깊은 분석은 정밀 사주 분석에서 확인할 수 있어요.
+            </p>
           </div>
         )}
       </section>

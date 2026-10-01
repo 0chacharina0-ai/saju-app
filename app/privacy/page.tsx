@@ -10,9 +10,9 @@ export default function PrivacyPage() {
           <Rocket className="mx-auto size-10 text-primary" />
           <h1 className="mt-4 text-center text-2xl font-bold sm:text-3xl">개인정보처리방침</h1>
           <div className="mt-6 space-y-4 text-sm leading-relaxed text-muted-foreground">
-            <p className="break-keep">천기(Cosmic Saju)는 이용자의 개인정보를 중요시하며, 개인정보보호법에 따라 개인정보를 안전하게 관리합니다.</p>
+            <p className="break-keep">천기(Cosmic Saju)는 이용자의 개인정보를 중요시하며 개인정보보호법에 따라 개인정보를 안전하게 관리합니다.</p>
             <p className="break-keep">수집 항목: 성명, 생년월일시, 출생 지역, 성별. 수집 목적: 맞춤형 사주 리포트 생성.</p>
-            <p className="break-keep">보유 기간: 이용자가 삭제를 요청할 때까지. 단, 관련 법령에 따라 보존이 필요한 경우 해당 기간 동안 보관합니다.</p>
+            <p className="break-keep">보유 기간: 이용자가 삭제를 요청할 때까지. 단 관련 법령에 따라 보존이 필요한 경우 해당 기간 동안 보관합니다.</p>
             <p className="break-keep">이용자는 언제든지 개인정보 열람·정정·삭제를 요청할 수 있습니다.</p>
           </div>
           <div className="mt-8 text-center">

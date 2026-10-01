@@ -4,6 +4,7 @@ import { Noto_Sans_KR, Space_Grotesk } from 'next/font/google'
 import './globals.css'
 import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
+import { CosmicServiceBackdrop } from '@/components/cosmic-background'
 
 const notoSansKr = Noto_Sans_KR({
   subsets: ['latin'],
@@ -48,7 +49,9 @@ export default function RootLayout({
       </head>
       <body className="font-sans antialiased">
         <SiteHeader />
-        <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden">{children}</div>
+        <CosmicServiceBackdrop />
+        <div className="cosmic-print-sky" aria-hidden="true" />
+        <div className="min-h-screen w-full min-w-0">{children}</div>
         <SiteFooter />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>

@@ -3,13 +3,14 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Sparkles, Orbit, Telescope, MoonStar, Star, Sun, ScrollText, Compass, Gem, Heart, HeartPulse, Users, FileText, BookOpen, User as User3, Menu, X, ChevronDown } from 'lucide-react'
+import { Sparkles, Orbit, Telescope, MoonStar, Star, Sun, ScrollText, Compass, Gem, Heart, HeartPulse, Users, FileText, BookOpen, Home, User as User3, Menu, X, ChevronDown, CalendarDays } from 'lucide-react'
 
 type NavChild = { label: string; href: string; icon: typeof Star; badge?: string }
 type NavCategory = {
   id: string
   label: string
   icon: typeof Star
+  href?: string
   children: NavChild[]
 }
 
@@ -29,7 +30,7 @@ const NAV_CATEGORIES: NavCategory[] = [
     label: '정밀 사주 분석',
     icon: Compass,
     children: [
-      { label: '1:1 맞춤 정밀 사주 메인 종합 보고서 (올인원 패키지)', href: '/checkout', icon: ScrollText, badge: 'BEST' },
+      { label: '1:1 맞춤 정밀 사주 올인원 패키지', href: '/checkout', icon: ScrollText, badge: 'BEST' },
       { label: '2027 정미년 신년운세', href: '/newyear-2027', icon: Star, badge: '시즌' },
       { label: '1:1 심층 궁합 보고서', href: '/compatibility', icon: Users, badge: 'HOT' },
     ],
@@ -39,11 +40,20 @@ const NAV_CATEGORIES: NavCategory[] = [
     label: '테마별 심층 리포트',
     icon: Telescope,
     children: [
-      { label: '테마: 재물 / 소득 / 자산운', href: '/theme/wealth', icon: Gem, badge: '추천' },
-      { label: '테마: 커리어 / 이직 / 성공운', href: '/theme/career', icon: Compass, badge: '추천' },
-      { label: '테마: 연애 / 이성 / 인연운', href: '/theme/love', icon: Heart, badge: '추천' },
-      { label: '테마: 건강 / 오행 체질 분석', href: '/theme/health', icon: HeartPulse, badge: 'NEW' },
+      { label: '테마: 연애·결혼운', href: '/theme/love', icon: Heart, badge: '베스트' },
+      { label: '테마: 재물·자산운', href: '/theme/wealth', icon: Gem, badge: '베스트' },
+      { label: '테마: 커리어·성공운', href: '/theme/career', icon: Compass, badge: '추천' },
+      { label: '테마: 학업·성장운', href: '/theme/study', icon: BookOpen, badge: 'NEW' },
+      { label: '테마: 가족·자녀운', href: '/theme/family', icon: Home, badge: '추천' },
+      { label: '테마: 건강·생활운', href: '/theme/health', icon: HeartPulse, badge: '인기' },
     ],
+  },
+  {
+    id: 'subscription',
+    label: '구독',
+    icon: CalendarDays,
+    href: '/subscription',
+    children: [],
   },
   {
     id: 'mypage',
@@ -59,7 +69,9 @@ const NAV_CATEGORIES: NavCategory[] = [
 
 const BADGE_STYLES: Record<string, string> = {
   BEST: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
+  '베스트': 'bg-amber-500/20 text-amber-400 border-amber-500/30',
   HOT: 'bg-rose-500/20 text-rose-400 border-rose-500/30',
+  '인기': 'bg-rose-500/20 text-rose-400 border-rose-500/30',
   FREE: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
   NEW: 'bg-sky-500/20 text-sky-400 border-sky-500/30',
   '시즌': 'bg-violet-500/20 text-violet-400 border-violet-500/30',
@@ -104,6 +116,18 @@ export function SiteHeader() {
           <nav className="hidden items-center gap-1 lg:flex">
             {NAV_CATEGORIES.map((cat) => {
               const CatIcon = cat.icon
+              if (cat.href && cat.children.length === 0) {
+                return (
+                  <Link
+                    key={cat.id}
+                    href={cat.href}
+                    className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:text-foreground ${isActive(pathname, cat.href) ? 'text-amber-500' : 'text-muted-foreground'}`}
+                  >
+                    <CatIcon className="size-4" />
+                    {cat.label}
+                  </Link>
+                )
+              }
               return (
                 <div key={cat.id} className="group relative">
                   <button
@@ -183,6 +207,20 @@ export function SiteHeader() {
             {NAV_CATEGORIES.map((cat) => {
               const CatIcon = cat.icon
               const isExpanded = expanded === cat.id
+              if (cat.href && cat.children.length === 0) {
+                return (
+                  <div key={cat.id} className="border-b border-white/5">
+                    <Link
+                      href={cat.href}
+                      onClick={() => setOpen(false)}
+                      className={`flex min-h-[52px] w-full items-center gap-3 px-3 py-3 text-base font-semibold ${isActive(pathname, cat.href) ? 'text-amber-500' : 'text-foreground'}`}
+                    >
+                      <CatIcon className="size-5 text-teal-300" />
+                      <span className="flex-1 break-keep text-left">{cat.label}</span>
+                    </Link>
+                  </div>
+                )
+              }
               return (
                 <div key={cat.id} className="border-b border-white/5">
                   <button

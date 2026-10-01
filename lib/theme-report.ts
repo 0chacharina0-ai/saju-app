@@ -5,7 +5,7 @@ import type { MBTIType } from './mbti-data'
 // Types
 // ============================================================
 
-export type ThemeKey = 'wealth' | 'career' | 'love' | 'health'
+export type ThemeKey = 'wealth' | 'career' | 'study' | 'love' | 'family' | 'health'
 
 export interface ThemeReportSection {
   title: string
@@ -42,7 +42,7 @@ const ELEMENT_KR: Record<ElementKey, string> = {
 }
 
 // 오행별 재물 성향
-const WEALTH_PROFILE: Record<ElementKey, { trait: string; source: string; risk: string }> = {
+export const WEALTH_PROFILE: Record<ElementKey, { trait: string; source: string; risk: string }> = {
   wood: {
     trait: '목(木) 일간은 성장과 확장을 통해 재물을 축적하는 형태입니다.',
     source: '학문, 기획, 교육, 컨설팅 등 지식을 바탕으로 한 수입이 주 재원입니다.',
@@ -99,17 +99,45 @@ const CAREER_PROFILE: Record<ElementKey, { trait: string; fit: string; timing: s
   },
 }
 
+const STUDY_PROFILE: Record<ElementKey, { trait: string; fit: string; timing: string }> = {
+  wood: {
+    trait: '목(木) 일간은 범위를 키우고 오래 붙잡는 학습에서 빛이 납니다.',
+    fit: '개념을 쌓아 올리는 과목, 연구, 언어, 기획형 공부가 잘 맞습니다.',
+    timing: '목·수 기운이 들어오는 시기와 봄 무렵이 성장이 열리는 타이밍입니다.',
+  },
+  fire: {
+    trait: '화(火) 일간은 설명하고 반응을 받으며 실력이 살아납니다.',
+    fit: '발표, 토론, 시연, 피드백이 있는 학습이 집중을 오래 붙잡습니다.',
+    timing: '목·화 기운이 강해지는 시기와 여름 무렵이 시험과 발표의 타이밍입니다.',
+  },
+  earth: {
+    trait: '토(土) 일간은 같은 시각의 반복으로 실력을 버티는 편입니다.',
+    fit: '규칙적인 시간표, 실습, 암기와 정리의 누적이 잘 맞습니다.',
+    timing: '화·토 기운이 들어올 때와 환절기에 기반이 굳어집니다.',
+  },
+  metal: {
+    trait: '금(金) 일간은 기준과 채점으로 실력을 가르는 편입니다.',
+    fit: '정밀한 문제 풀이, 자격, 법률, 의료, 공학처럼 선이 분명한 공부가 맞습니다.',
+    timing: '토·금 기운이 강해지는 시기와 가을 무렵이 점수와 제출의 타이밍입니다.',
+  },
+  water: {
+    trait: '수(水) 일간은 흐름을 읽고 자료를 연결하며 배웁니다.',
+    fit: '정보 탐색, 언어, IT, 연구 노트처럼 이동과 정리가 있는 학습이 유리합니다.',
+    timing: '금·수 기운이 강해지는 시기와 겨울 무렵이 정리와 전환의 적기입니다.',
+  },
+}
+
 // 오행별 건강 취약 부위
 const HEALTH_PROFILE: Record<ElementKey, { organ: string; risk: string; remedy: string }> = {
   wood: {
     organ: '간(肝)·담(膽)·근골·신경계',
     risk: '스트레스성 두통, 간 기능 저하, 근육 긴장, 안구 피로가 취약합니다.',
-    remedy: '푸른 채소, 산책, 명상으로 목 기운을 풀어주는 것이 중요합니다.',
+    remedy: '푸른 채소, 산책 명상으로 목 기운을 풀어주는 것이 중요합니다.',
   },
   fire: {
     organ: '심장(心)·소장·혈관·안구',
     risk: '심박 이상, 혈압 변동, 안구 건조, 불면이 취약한 축에 속합니다.',
-    remedy: '붉은 식재료, 수면 관리, 과도한 흥분 피하기로 화 기운을 조절합니다.',
+    remedy: '붉은 식재료 수면 관리, 과도한 흥분 피하기로 화 기운을 조절합니다.',
   },
   earth: {
     organ: '비장(脾)·위(胃)·소화기·근육',
@@ -132,28 +160,28 @@ const HEALTH_PROFILE: Record<ElementKey, { organ: string; risk: string; remedy: 
 const LOVE_PROFILE: Record<ElementKey, { trait: string; type: string; pattern: string }> = {
   wood: {
     trait: '목(木) 일간은 정직하고 성장을 함께하는 인연을 끌어당깁니다.',
-    type: '지적이고 담백하며, 함께 배우고 키워가는 관계를 선호합니다.',
+    type: '지적이고 담백하며 함께 배우고 키워가는 관계를 선호합니다.',
     pattern: '상대의 성장을 방해하거나 통제하려 들면 급격히 거리를 둡니다.',
   },
   fire: {
     trait: '화(火) 일간은 강렬한 스파크와 시선으로 인연을 만듭니다.',
-    type: '밝고 표현이 풍부하며, 순간의 화학반응을 사랑의 시작으로 삼습니다.',
+    type: '밝고 표현이 풍부하며 순간의 화학반응을 사랑의 시작으로 삼습니다.',
     pattern: '자극이 식거나 무거운 침묵이 길어지면 빠르게 에너지가 빠집니다.',
   },
   earth: {
     trait: '토(土) 일간은 느리지만 한 번 마음을 주면 변치 않는 인연을 맺습니다.',
-    type: '안정적이고 헌신적이며, 신뢰가 쌓일수록 깊이 헌신합니다.',
-    pattern: '무시나 변덕을 상처로 받아들이고, 말없이 지쳐가는 패턴이 있습니다.',
+    type: '안정적이고 헌신적이며 신뢰가 쌓일수록 깊이 헌신합니다.',
+    pattern: '무시나 변덕을 상처로 받아들이고 말없이 지쳐가는 패턴이 있습니다.',
   },
   metal: {
     trait: '금(金) 일간은 기준이 확실하고 책임감 있는 인연을 끌어당깁니다.',
-    type: '단호하고 원칙이 분명하며, 약속과 신뢰로 사랑을 증명합니다.',
+    type: '단호하고 원칙이 분명하며 약속과 신뢰로 사랑을 증명합니다.',
     pattern: '망설임과 무책임을 견디기 힘들어, 흐지부지한 감정 극에 인내가 닳습니다.',
   },
   water: {
     trait: '수(水) 일간은 유연하고 깊이 이해해주는 인연을 만듭니다.',
-    type: '부드럽고 수용적이며, 감정의 결을 잘 읽는 연인입니다.',
-    pattern: '너무 맞춰주다가 자신을 잃거나, 흐름이 바뀌면 회피하는 경향이 있습니다.',
+    type: '부드럽고 수용적이며 감정의 결을 잘 읽는 연인입니다.',
+    pattern: '너무 맞춰주다가 자신을 잃거나 흐름이 바뀌면 회피하는 경향이 있습니다.',
   },
 }
 
@@ -207,16 +235,16 @@ function buildWealthSections(result: SajuResult, name: string): ThemeReportSecti
       paragraphs: [
         `사주 내 지지충이나 천간충이 들어오는 시기에는 현금 흐름이 불안정해지고, ${p.risk}`,
         `특히 ${ELEMENT_KR[weak]} 기운이 과도하게 강해지는 대운·유년에서는 투자 판단이 흐려질 수 있습니다.`,
-        `축적 전략으로는 목표 금액을 정해 분할 적립하고, 변동성 큰 자산은 단기 보유를 피하는 것이 안전합니다.`,
+        `축적 전략으로는 목표 금액을 정해 분할 적립하고 변동성 큰 자산은 단기 보유를 피하는 것이 안전합니다.`,
       ],
-      closing: '재물은 흘러들어올 때 잡고, 흘러나갈 때 막는 것이 핵심입니다.',
+      closing: '재물은 흘러들어올 때 잡고 흘러나갈 때 막는 것이 핵심입니다.',
     },
     {
       title: '나에게 맞는 부의 창출 방식 — 투자 vs 사업 vs 정직한 노동',
       keywords: ['창출 방식', '투자', '사업', '노동'],
       paragraphs: [
         `${ELEMENT_KR[dm]} 일간에게 가장 잘 맞는 부의 창출 방식은 ${p.source.split('.')[0]}입니다.`,
-        `지지육합이나 삼합이 형성된 사주라면 파트너십·공동 투자가 유리하고, 충이 강하면 독립적 자산 운영이 안전합니다.`,
+        `지지육합이나 삼합이 형성된 사주라면 파트너십·공동 투자가 유리하고 충이 강하면 독립적 자산 운영이 안전합니다.`,
         `정직한 노동으로 기반을 다진 뒤 잉여를 투자로 불리는 2단계 전략이 ${name}님에게 안정적입니다.`,
       ],
       closing: '자신의 오행에 맞는 방식을 택할 때 재물은 배로 돌아옵니다.',
@@ -226,8 +254,8 @@ function buildWealthSections(result: SajuResult, name: string): ThemeReportSecti
       keywords: ['최대치', '변곡점', '대운'],
       paragraphs: [
         `현재 ${result.currentDaYunIndex >= 0 ? `${result.daYun[result.currentDaYunIndex]?.ganZhi ?? ''} 대운` : '대운'}에 진입한 ${name}님은 재물운의 변곡점에 있습니다.`,
-        `일간과 상생하는 오행의 대운이 들어올 때 소득이 급등하며, 이 시기가 평생 재물운의 최대치를 형성합니다.`,
-        `충·형이 겹치는 유년은 분배와 보존에 집중하고, 합·생이 겹치는 유년은 과감히 확장하세요.`,
+        `일간과 상생하는 오행의 대운이 들어올 때 소득이 급등하며 이 시기가 평생 재물운의 최대치를 형성합니다.`,
+        `충·형이 겹치는 유년은 분배와 보존에 집중하고 합·생이 겹치는 유년은 과감히 확장하세요.`,
       ],
       closing: '부의 최대치는 타이밍을 아는 자에게 찾아옵니다.',
     },
@@ -245,7 +273,7 @@ function buildCareerSections(result: SajuResult, name: string): ThemeReportSecti
       paragraphs: [
         `${name}님은 ${ELEMENT_KR[dm]} 일간으로, ${p.trait}`,
         `${p.fit}`,
-        `지지에 충이 강하면 조직 내 마찰이 커 독립·프리랜서가 성과가 좋고, 합이 많으면 조직 생활에서 인정받기 쉽습니다.`,
+        `지지에 충이 강하면 조직 내 마찰이 커 독립·프리랜서가 성과가 좋고 합이 많으면 조직 생활에서 인정받기 쉽습니다.`,
       ],
       closing: `${ELEMENT_KR[dm]} 일간은 자신의 기운을 발산할 수 있는 무대를 선택할 때 빛납니다.`,
     },
@@ -274,7 +302,7 @@ function buildCareerSections(result: SajuResult, name: string): ThemeReportSecti
       keywords: ['평생 업', '최종 목표'],
       paragraphs: [
         `${name}님의 평생 업은 ${p.fit.split(',')[0]}에 깊이 뿌리내린 형태로 완성됩니다.`,
-        `사주의 일간이 가진 본질 기운을 직업으로 구현할 때, 커리어는 단순한 일을 넘어 삶의 의미가 됩니다.`,
+        `사주의 일간이 가진 본질 기운을 직업으로 구현할 때 커리어는 단순한 일을 넘어 삶의 의미가 됩니다.`,
         `대운 후반부에 들어서면 축적된 경험이 권위와 영향력으로 전환되는 시기가 옵니다.`,
       ],
       closing: '업(業)은 자신의 기운을 세상에 내어주는 방식입니다.',
@@ -303,7 +331,7 @@ function buildLoveSections(result: SajuResult, name: string, mbti: MBTIType | nu
       keywords: ['인연운', '연애 시기', '결혼 시기'],
       paragraphs: [
         `일간과 합(合)이나 생(生)을 이루는 대운·유년이 들어올 때 인연운이 가장 강하게 들어옵니다.`,
-        `특히 지지육합이나 천간합이 형성되는 시기에는 인연이 깊어지고, 충이 풀리는 시기에는 새 인연이 들어옵니다.`,
+        `특히 지지육합이나 천간합이 형성되는 시기에는 인연이 깊어지고 충이 풀리는 시기에는 새 인연이 들어옵니다.`,
         `현재 대운의 흐름과 일간의 관계를 보면 인연운의 강도를 가늠할 수 있습니다.`,
       ],
       closing: '인연은 기다림이 아니라 운의 흐름을 타는 것입니다.',
@@ -323,10 +351,58 @@ function buildLoveSections(result: SajuResult, name: string, mbti: MBTIType | nu
       keywords: ['상극', '피해야 할 유형', '극복'],
       paragraphs: [
         `${ELEMENT_KR[dm]} 일간과 충을 이루는 오행의 사람은 초기에는 강한 자극을 주지만, 장기적으로 마찰이 커집니다.`,
-        `이 유형과의 관계는 거리와 역할을 분리하고, 감정적 결합보다는 목적 중심으로 유지하는 것이 안전합니다.`,
+        `이 유형과의 관계는 거리와 역할을 분리하고 감정적 결합보다는 목적 중심으로 유지하는 것이 안전합니다.`,
         `상극을 피하기보다 상극의 기운을 중화할 수한 제3의 오행(개운법)을 일상에 도입하세요.`,
       ],
       closing: '상극을 아는 것이 관계를 지키는 가장 강력한 무기입니다.',
+    },
+  ]
+}
+
+function buildStudySections(result: SajuResult, name: string): ThemeReportSection[] {
+  const dm = result.dayMaster.key
+  const p = STUDY_PROFILE[dm]
+
+  return [
+    {
+      title: `${name}님의 학습 기질 정밀 진단`,
+      keywords: [ELEMENT_KR[dm], '학습 기질', '집중', '성장'],
+      paragraphs: [
+        `${name}님은 ${ELEMENT_KR[dm]} 일간으로 ${p.trait}`,
+        `${p.fit}`,
+        `지지에 합이 많으면 함께 배우는 자리에서 실력이 열리고 충이 강하면 혼자 정리하는 시간이 점수로 이어지기 쉽습니다.`,
+      ],
+      closing: `${ELEMENT_KR[dm]} 일간은 자신의 기운이 흐르는 학습 방식을 택할 때 오래갑니다.`,
+    },
+    {
+      title: '시험과 성장이 열리는 타이밍',
+      keywords: ['시험', '성장', '타이밍'],
+      paragraphs: [
+        `${p.timing}`,
+        `현재 대운의 간지가 일간과 합을 이루면 실력이 인정으로 바뀌는 시기, 충을 이루면 범위와 환경을 바꾸는 시기입니다.`,
+        `유년에서 목·화 기운이 강해질 때 새 범위와 발표의 변동수가 커집니다.`,
+      ],
+      closing: '타이밍은 운을 기다리는 일이 아니라 마감 시각을 먼저 적는 일입니다.',
+    },
+    {
+      title: '실제 생활에서 공부가 무너지는 패턴',
+      keywords: ['집중', '패턴', '생활'],
+      paragraphs: [
+        `부족한 ${ELEMENT_KR[result.weakest.key]} 기운이 드러날 때 복습 칸이 일정에서 먼저 사라집니다.`,
+        `충·형이 겹치는 시기에는 계획이 뒤집혀도 한 장의 오답만 남기는 최소 단위가 실력을 지킵니다.`,
+        `합이 강한 시기에는 스터디가 도움이 되지만 상대의 일정에 내 마감을 맡기지 않는 선이 필요합니다.`,
+      ],
+      closing: '패턴을 알면 실력이 없어서가 아니라 칸이 비어서임을 보게 됩니다.',
+    },
+    {
+      title: '나에게 맞는 학업 전략',
+      keywords: ['전략', '복습', '마감'],
+      paragraphs: [
+        `${p.fit} 이 결을 하루의 시간표에 이름으로 남기세요.`,
+        `새 자료는 낮에 열고 밤에는 덮는 선을 지키면 ${ELEMENT_KR[dm]} 일간의 에너지가 새지 않습니다.`,
+        `올해의 세운과 현재 대운을 한 문장으로 묶어 범위를 늘릴지 정리를 굳힐지를 먼저 정하세요.`,
+      ],
+      closing: '성장은 거창한 다짐이 아니라 반복되는 종료 시각의 모음입니다.',
     },
   ]
 }
@@ -343,7 +419,7 @@ function buildHealthSections(result: SajuResult, name: string): ThemeReportSecti
       paragraphs: [
         `${name}님은 ${ELEMENT_KR[dm]} 일간으로, ${p.organ}이 취약한 체질입니다.`,
         `사주에서 가장 약한 기운은 ${ELEMENT_KR[weak]}이며, 이 기운의 부족이 건강의 근본 원인이 됩니다.`,
-        `오행의 불균형은 곧 장부의 불균형이므로, 부족한 기운을 일상에서 보충하는 것이 건강의 출발점입니다.`,
+        `오행의 불균형은 곧 장부의 불균형이므로 부족한 기운을 일상에서 보충하는 것이 건강의 출발점입니다.`,
       ],
       closing: '체질을 아는 것은 병을 치료하는 것이 아니라 병이 오지 않게 하는 것입니다.',
     },
@@ -355,14 +431,14 @@ function buildHealthSections(result: SajuResult, name: string): ThemeReportSecti
         `일간과 충을 이루는 오행의 대운·유년이 들어올 때 해당 장부의 부담이 커집니다.`,
         `특히 ${ELEMENT_KR[weak]} 기운이 극(剋)을 받는 시기에는 정기 검진과 휴식이 필수입니다.`,
       ],
-      closing: '고비는 미리 아는 자에게는 기회가 되고, 모르는 자에게는 위기가 됩니다.',
+      closing: '고비는 미리 아는 자에게는 기회가 되고 모르는 자에게는 위기가 됩니다.',
     },
     {
       title: '스트레스 경로와 해소법',
       keywords: ['스트레스', '경로', '해소'],
       paragraphs: [
         `${ELEMENT_KR[dm]} 일간의 스트레스는 주로 ${p.organ.split('·')[0]} 쪽으로 축적됩니다.`,
-        `충·형이 강한 사주일수록 내면 긴장이 높고, 이가 신체 부위로 전이되는 경로를 이해해야 합니다.`,
+        `충·형이 강한 사주일수록 내면 긴장이 높고 이가 신체 부위로 전이되는 경로를 이해해야 합니다.`,
         `규칙적 휴식과 자신의 오행에 맞는 해소법을 조합하면 스트레스 누적을 크게 줄일 수 있습니다.`,
       ],
       closing: '스트레스는 풀지 않으면 몸으로 말합니다.',
@@ -411,6 +487,19 @@ function buildCareerActionGuide(result: SajuResult): ThemeActionGuideItem[] {
     { label: '커리어 개운 컬러', items: colors[dm] },
     { label: '승진·인정을 부르는 행동', items: ['결과를 문서로 남기기', '상사의 목표에 정렬하기', '한 달에 한 번 성과 브리핑'] },
     { label: '이직 적기 신호', items: ['충 유년 진입 시', '대운 교체기 ±2년', '현재 조직에서 합이 풀릴 때'] },
+  ]
+}
+
+function buildStudyActionGuide(result: SajuResult): ThemeActionGuideItem[] {
+  const dm = result.dayMaster.key
+  const colors: Record<ElementKey, string[]> = {
+    wood: ['올리브', '세이지'], fire: ['버밀리언', '오렌지'], earth: ['베이지', '카키'],
+    metal: ['플래티넘', '그레이'], water: ['아쿠아', '슬레이트'],
+  }
+  return [
+    { label: '학습 개운 컬러', items: colors[dm] },
+    { label: '실력을 남기는 행동', items: ['끝나는 시각을 먼저 적기', '오답을 한 장으로 남기기', '밤에 새 자료를 열지 않기'] },
+    { label: '시험 적기 신호', items: ['합 유년 진입 시', '대운 교체기 ±2년', '제출 칸이 일정에 이름으로 남을 때'] },
   ]
 }
 
@@ -485,6 +574,23 @@ export function generateThemeReport(
       actionGuide = buildLoveActionGuide(result, mbti)
       totalScore = clampScore(baseScore + (mbti ? 3 : 0))
       closing = `${name}님의 인연운은 사주의 애착 패턴을 이해하고, 상극을 피하며 합이 드는 시기를 기다릴 때 가장 아름답게 피어납니다.`
+      break
+    case 'study':
+      sections = buildStudySections(result, name)
+      actionGuide = buildStudyActionGuide(result)
+      totalScore = clampScore(baseScore + 1)
+      closing = `${name}님의 학업·성장운은 ${ELEMENT_KR[result.dayMaster.key]} 일간의 학습 리듬을 지키고 시험의 타이밍을 탈 때 가장 오래갑니다. 실력은 범위가 아니라 반복되는 마감 시각에서 쌓입니다.`
+      break
+    case 'family':
+      sections = [{
+        title: `${name}님의 가족·자녀운`,
+        keywords: ['가족', '자녀'],
+        paragraphs: ['가족·자녀운 심층 리포트는 다음 단계에서 제공됩니다.'],
+        closing: '만세력과 같은 사주 입력을 바탕으로 이후 단계에서 해석이 이어집니다.',
+      }]
+      actionGuide = [{ label: '준비 중', items: ['다음 단계에서 제공'] }]
+      totalScore = clampScore(baseScore)
+      closing = `${name}님의 가족·자녀운 심층 분석은 다음 단계에서 열립니다.`
       break
     case 'health':
       sections = buildHealthSections(result, name)

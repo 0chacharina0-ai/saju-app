@@ -1,53 +1,168 @@
 'use client'
 
-import { useState } from 'react'
-import { User as User2, FileText, Receipt, Download, Share2, Clock, Calendar, Venus, Mars, ChevronRight, BookOpen } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { User as User2, FileText, Receipt, Calendar, ChevronRight, BookOpen, Sparkles } from 'lucide-react'
 import Link from 'next/link'
+import type { User } from '@supabase/supabase-js'
+import { MyPageAuth } from '@/components/mypage-auth'
+import { SavedSajuEditor } from '@/components/saved-saju-editor'
+import { EmailVerificationStatus } from '@/components/email-verification-status'
+import { createClient } from '@/lib/supabase/client'
+import { isSupabaseConfigured } from '@/lib/supabase/env'
+import { fetchOwnProfile, fetchOwnSajuProfile, saveOwnSubscriptionFocus } from '@/lib/own-saju-profile'
+import type { AuthProvider, ProfileRow, UserOrderRow, UserSavedReportListItem, UserSubscriptionRow } from '@/lib/database.types'
+import type { SavedSajuInput } from '@/lib/user-saju-profile'
+import { claimPendingReportsForCurrentUser, fetchOwnSavedReports } from '@/lib/saved-saju-report'
+import { fetchOwnOrders, fetchOwnSubscription, isSubscriptionLive } from '@/lib/subscription'
+import { formatWon, THEME_SUBSCRIBER_AMOUNT } from '@/lib/product-catalog'
+import { SubscriptionFocusEditor } from '@/components/subscription-focus-editor'
+import {
+  parseInterestKeys,
+  parseLifeSituation,
+  type InterestKey,
+  type LifeSituation,
+} from '@/lib/subscription-focus'
 
-type ReportCard = {
-  id: string
-  title: string
-  type: '정통사주' | '궁합' | '신년운세' | '테마'
-  date: string
-  price: number
+function formatDateDot(iso: string) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10).replace(/-/g, '.')
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}.${m}.${day}`
 }
 
-type PaymentRecord = {
-  orderId: string
-  title: string
-  amount: number
-  date: string
+function planLabel(plan: string) {
+  return plan === 'annual' ? '운시엘 연간 구독' : '운시엘 월간 구독'
 }
 
-const MOCK_REPORTS: ReportCard[] = [
-  { id: 'RPT-001', title: '1:1 맞춤 정통사주 (평생 대운 & 우주 궤도)', type: '정통사주', date: '2026-07-28', price: 24900 },
-  { id: 'RPT-002', title: '1:1 심층 궁합 보고서', type: '궁합', date: '2026-07-15', price: 24900 },
-  { id: 'RPT-003', title: '2027 정미년 신년운세', type: '신년운세', date: '2026-07-10', price: 19900 },
-  { id: 'RPT-004', title: '테마: 재물 / 소득 / 자산운', type: '테마', date: '2026-07-05', price: 9900 },
-]
-
-const MOCK_PAYMENTS: PaymentRecord[] = [
-  { orderId: 'ORD-20260728-001', title: '1:1 맞춤 정통사주', amount: 24900, date: '2026-07-28' },
-  { orderId: 'ORD-20260715-002', title: '1:1 심층 궁합 보고서', amount: 24900, date: '2026-07-15' },
-  { orderId: 'ORD-20260710-003', title: '2027 정미년 신년운세', amount: 19900, date: '2026-07-10' },
-  { orderId: 'ORD-20260705-004', title: '테마: 재물 / 소득 / 자산운', amount: 9900, date: '2026-07-05' },
-]
-
-const TYPE_BADGE: Record<ReportCard['type'], string> = {
-  '정통사주': 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-  '궁합': 'bg-rose-500/15 text-rose-400 border-rose-500/30',
-  '신년운세': 'bg-sky-500/15 text-sky-400 border-sky-500/30',
-  '테마': 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-}
-
-function formatPrice(p: number) {
-  return p.toLocaleString('ko-KR') + '원'
+function providerLabel(provider: AuthProvider | string) {
+  return provider === 'kakao' ? '카카오' : '이메일'
 }
 
 export function MyPage() {
-  const [tab, setTab] = useState<'profile' | 'reports' | 'payments'>('reports')
-  const [profile, setProfile] = useState({ name: '김천기', year: 1995, month: 3, day: 15, hour: 12, gender: 'male' as 'male' | 'female', calendar: 'solar' as 'solar' | 'lunar' })
-  const [editing, setEditing] = useState(false)
+  const [tab, setTab] = useState<'profile' | 'reports' | 'payments' | 'subscription'>('profile')
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured())
+  const [user, setUser] = useState<User | null>(null)
+  const [profile, setProfile] = useState<ProfileRow | null>(null)
+  const [savedSaju, setSavedSaju] = useState<SavedSajuInput | null>(null)
+  const [reports, setReports] = useState<UserSavedReportListItem[]>([])
+  const [subscription, setSubscription] = useState<UserSubscriptionRow | null>(null)
+  const [orders, setOrders] = useState<UserOrderRow[]>([])
+  const [saveHint, setSaveHint] = useState(false)
+  const [loginHint, setLoginHint] = useState(false)
+  const [focusInterests, setFocusInterests] = useState<InterestKey[]>([])
+  const [lifeSituation, setLifeSituation] = useState<LifeSituation | null>(null)
+  const [focusSaving, setFocusSaving] = useState(false)
+  const [focusNote, setFocusNote] = useState('')
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('tab') === 'reports' || params.get('intent') === 'save-report') {
+      setTab('reports')
+    }
+    if (params.get('tab') === 'subscription') {
+      setTab('subscription')
+    }
+    if (params.get('tab') === 'payments') {
+      setTab('payments')
+    }
+    setSaveHint(params.get('intent') === 'save-report')
+    setLoginHint(params.get('intent') === 'login')
+  }, [])
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return
+
+    let cancelled = false
+    let resolved = false
+    const supabase = createClient()
+
+    const loadAccountData = async () => {
+      try {
+        await claimPendingReportsForCurrentUser().catch(() => undefined)
+        const [profileRow, saju, savedReports, subRow, orderRows] = await Promise.all([
+          fetchOwnProfile().catch(() => null),
+          fetchOwnSajuProfile().catch(() => null),
+          fetchOwnSavedReports().catch(() => [] as UserSavedReportListItem[]),
+          fetchOwnSubscription().catch(() => null),
+          fetchOwnOrders().catch(() => [] as UserOrderRow[]),
+        ])
+        if (cancelled) return
+        setProfile(profileRow)
+        setSavedSaju(saju)
+        setReports(savedReports)
+        setSubscription(subRow)
+        setOrders(orderRows)
+        if (profileRow) {
+          setFocusInterests(parseInterestKeys(profileRow.subscription_interests))
+          setLifeSituation(parseLifeSituation(profileRow.life_situation))
+        }
+      } catch {
+        if (!cancelled) {
+          setProfile(null)
+          setSavedSaju(null)
+          setReports([])
+          setSubscription(null)
+          setOrders([])
+        }
+      }
+    }
+
+    const applyUser = (nextUser: User | null) => {
+      if (cancelled) return
+      resolved = true
+      setUser(nextUser)
+      setAuthReady(true)
+      if (!nextUser) {
+        setProfile(null)
+        setSavedSaju(null)
+        setReports([])
+        setSubscription(null)
+        setOrders([])
+        setFocusInterests([])
+        setLifeSituation(null)
+        return
+      }
+      void loadAccountData()
+    }
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      applyUser(session?.user ?? null)
+    })
+
+    const timeoutId = window.setTimeout(() => {
+      if (!cancelled && !resolved) applyUser(null)
+    }, 8000)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timeoutId)
+      authSub.subscription.unsubscribe()
+    }
+  }, [])
+
+  const handleLogout = async () => {
+    try {
+      const supabase = createClient()
+      await supabase.auth.signOut()
+    } catch {
+      setUser(null)
+      setProfile(null)
+      setSavedSaju(null)
+      setReports([])
+      setSubscription(null)
+      setOrders([])
+      setAuthReady(true)
+    }
+  }
+
+  const displayName =
+    profile?.display_name ||
+    (user?.user_metadata?.display_name as string | undefined) ||
+    (user?.user_metadata?.name as string | undefined) ||
+    user?.email ||
+    '회원'
 
   return (
     <main className="relative min-h-screen">
@@ -60,140 +175,235 @@ export function MyPage() {
           <h2 className="mt-2 text-2xl font-bold sm:text-3xl">마이페이지</h2>
         </div>
 
-        {/* Tabs */}
-        <div className="mb-6 flex flex-wrap gap-2">
-          {([
-            ['reports', '내 리포트 보관함', FileText],
-            ['profile', '내 프로필 / 사주 정보', User2],
-            ['payments', '결제 내역', Receipt],
-          ] as const).map(([key, label, Icon]) => (
-            <button key={key} type="button" onClick={() => setTab(key)} aria-pressed={tab === key}
-              className={`flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-medium transition-colors ${tab === key ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-secondary/40 text-muted-foreground hover:text-foreground'}`}>
-              <Icon className="size-4" /> {label}
-            </button>
-          ))}
-        </div>
-
-        {/* Reports tab */}
-        {tab === 'reports' && (
-          <div className="space-y-4">
-            {MOCK_REPORTS.map(r => (
-              <div key={r.id} className="rounded-2xl border border-border bg-secondary/20 p-5 transition-colors hover:border-primary/30">
-                <div className="flex items-start gap-4">
-                  <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10">
-                    <BookOpen className="size-6 text-primary" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="mb-1 flex items-center gap-2">
-                      <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-bold ${TYPE_BADGE[r.type]}`}>{r.type}</span>
-                      <span className="text-xs text-muted-foreground">{r.date}</span>
-                    </div>
-                    <h3 className="break-keep text-sm font-bold text-foreground">{r.title}</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">{formatPrice(r.price)} 결제</p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button className="flex items-center gap-1.5 rounded-full border border-primary/50 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20">
-                        <ChevronRight className="size-3.5" /> 재열람
-                      </button>
-                      <button className="flex items-center gap-1.5 rounded-full border border-border bg-secondary/40 px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground">
-                        <Download className="size-3.5" /> PDF 다운로드
-                      </button>
-                      <button className="flex items-center gap-1.5 rounded-full border border-border bg-secondary/40 px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground">
-                        <Share2 className="size-3.5" /> 카카오톡 공유
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+        {!authReady && (
+          <p className="text-center text-sm text-muted-foreground">로그인 상태를 확인하고 있습니다.</p>
         )}
 
-        {/* Profile tab */}
-        {tab === 'profile' && (
-          <div className="rounded-2xl border border-border bg-secondary/20 p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="flex items-center gap-2 text-base font-bold"><User2 className="size-5 text-primary" /> 내 사주 정보</h3>
-              <button onClick={() => setEditing(!editing)} className="rounded-full border border-primary/50 bg-primary/10 px-4 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20">
-                {editing ? '저장' : '수정'}
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-              <div>
-                <label className="mb-1.5 block text-xs text-muted-foreground">이름</label>
-                <input disabled={!editing} value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-                  className="w-full rounded-lg border border-border bg-[#1e1e2e] px-3 py-2 text-sm text-white outline-none focus:border-primary/60 focus:ring-2 focus:ring-ring/40 disabled:opacity-60" />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs text-muted-foreground">연도</label>
-                <input type="number" disabled={!editing} value={profile.year} onChange={(e) => setProfile({ ...profile, year: Number(e.target.value) })}
-                  className="w-full rounded-lg border border-border bg-[#1e1e2e] px-3 py-2 text-sm text-white outline-none focus:border-primary/60 focus:ring-2 focus:ring-ring/40 disabled:opacity-60" />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs text-muted-foreground">월</label>
-                <input type="number" disabled={!editing} value={profile.month} onChange={(e) => setProfile({ ...profile, month: Number(e.target.value) })}
-                  className="w-full rounded-lg border border-border bg-[#1e1e2e] px-3 py-2 text-sm text-white outline-none focus:border-primary/60 focus:ring-2 focus:ring-ring/40 disabled:opacity-60" />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs text-muted-foreground">일</label>
-                <input type="number" disabled={!editing} value={profile.day} onChange={(e) => setProfile({ ...profile, day: Number(e.target.value) })}
-                  className="w-full rounded-lg border border-border bg-[#1e1e2e] px-3 py-2 text-sm text-white outline-none focus:border-primary/60 focus:ring-2 focus:ring-ring/40 disabled:opacity-60" />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs text-muted-foreground">시간(시)</label>
-                <input type="number" disabled={!editing} value={profile.hour} onChange={(e) => setProfile({ ...profile, hour: Number(e.target.value) })}
-                  className="w-full rounded-lg border border-border bg-[#1e1e2e] px-3 py-2 text-sm text-white outline-none focus:border-primary/60 focus:ring-2 focus:ring-ring/40 disabled:opacity-60" />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs text-muted-foreground">성별</label>
-                <div className="flex gap-2">
-                  <button disabled={!editing} onClick={() => setProfile({ ...profile, gender: 'male' })} aria-pressed={profile.gender === 'male'}
-                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm transition-colors ${profile.gender === 'male' ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground'} disabled:opacity-60`}><Mars className="size-4" /> 남</button>
-                  <button disabled={!editing} onClick={() => setProfile({ ...profile, gender: 'female' })} aria-pressed={profile.gender === 'female'}
-                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm transition-colors ${profile.gender === 'female' ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground'} disabled:opacity-60`}><Venus className="size-4" /> 여</button>
-                </div>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs text-muted-foreground">달력</label>
-                <div className="flex gap-2">
-                  <button disabled={!editing} onClick={() => setProfile({ ...profile, calendar: 'solar' })} aria-pressed={profile.calendar === 'solar'}
-                    className={`flex-1 rounded-lg border px-2 py-2 text-sm transition-colors ${profile.calendar === 'solar' ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground'} disabled:opacity-60`}>양력</button>
-                  <button disabled={!editing} onClick={() => setProfile({ ...profile, calendar: 'lunar' })} aria-pressed={profile.calendar === 'lunar'}
-                    className={`flex-1 rounded-lg border px-2 py-2 text-sm transition-colors ${profile.calendar === 'lunar' ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground'} disabled:opacity-60`}>음력</button>
-                </div>
-              </div>
-            </div>
-            {editing && (
-              <button onClick={() => setEditing(false)} className="mt-4 rounded-full bg-primary px-6 py-2.5 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/80">저장하기</button>
-            )}
-          </div>
-        )}
+        {authReady && !user && <MyPageAuth saveHint={saveHint} startOnLogin={loginHint} />}
 
-        {/* Payments tab */}
-        {tab === 'payments' && (
-          <div className="space-y-3">
-            {MOCK_PAYMENTS.map(p => (
-              <div key={p.orderId} className="flex items-center gap-4 rounded-2xl border border-border bg-secondary/20 p-5">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10">
-                  <Receipt className="size-5 text-primary" />
-                </div>
-                <div className="flex-1">
-                  <p className="break-keep text-sm font-bold text-foreground">{p.title}</p>
-                  <p className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                    <span>{p.orderId}</span>
-                    <span className="flex items-center gap-1"><Calendar className="size-3" /> {p.date}</span>
+        {authReady && user && (
+          <>
+            <div className="mb-6 rounded-2xl border border-border bg-secondary/20 p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-base font-bold text-foreground">{displayName}</p>
+                  {user.email && <p className="mt-1 text-sm text-muted-foreground">{user.email}</p>}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    로그인 방식: {providerLabel(profile?.provider ?? 'email')}
                   </p>
                 </div>
-                <p className="shrink-0 text-sm font-bold text-primary">{formatPrice(p.amount)}</p>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="rounded-full border border-border bg-secondary/40 px-4 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  로그아웃
+                </button>
               </div>
-            ))}
-            <div className="mt-6 flex justify-center gap-4 text-sm text-muted-foreground">
-              <Link href="/terms" className="transition-colors hover:text-foreground">이용약관</Link>
-              <span className="text-border">|</span>
-              <Link href="/privacy" className="transition-colors hover:text-foreground">개인정보처리방침</Link>
-              <span className="text-border">|</span>
-              <Link href="/refund" className="transition-colors hover:text-foreground">환불규정</Link>
             </div>
-          </div>
+
+            <EmailVerificationStatus user={user} />
+
+            <div className="mb-6 flex flex-wrap gap-2">
+              {([
+                ['profile', '내 프로필 / 사주 정보', User2],
+                ['subscription', '내 구독', Sparkles],
+                ['reports', '나의 사주 리포트', FileText],
+                ['payments', '결제 내역', Receipt],
+              ] as const).map(([key, label, Icon]) => (
+                <button key={key} type="button" onClick={() => setTab(key)} aria-pressed={tab === key}
+                  className={`flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-medium transition-colors ${tab === key ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-secondary/40 text-muted-foreground hover:text-foreground'}`}>
+                  <Icon className="size-4" /> {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === 'profile' && (
+              <>
+                {isSubscriptionLive(subscription) && subscription && (
+                  <div className="mb-4 rounded-2xl border border-primary/30 bg-primary/8 p-4">
+                    <p className="text-xs font-semibold tracking-wider text-primary uppercase">내 구독</p>
+                    <p className="mt-1 text-sm font-bold text-foreground">{planLabel(subscription.plan)} · 활성</p>
+                    <p className="mt-1 text-xs text-muted-foreground">다음 결제일 {formatDateDot(subscription.current_period_end)}</p>
+                    {subscription.plan === 'annual' && (
+                      <p className="mt-1 text-xs text-foreground/85">테마 운세 무료 이용권 {subscription.theme_credit_remaining}회 남음</p>
+                    )}
+                    <button type="button" onClick={() => setTab('subscription')} className="mt-3 text-sm font-semibold text-primary">
+                      구독 상세 보기
+                    </button>
+                  </div>
+                )}
+                <SavedSajuEditor
+                  initial={savedSaju}
+                  onSaved={setSavedSaju}
+                />
+              </>
+            )}
+
+            {tab === 'reports' && (
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">계정에 저장한 정통사주 리포트입니다. PDF 파일과는 별개로 여기서 다시 열 수 있어요.</p>
+                {reports.length === 0 ? (
+                  <p className="rounded-2xl border border-border bg-secondary/20 p-6 text-center text-sm text-muted-foreground">
+                    아직 저장된 리포트가 없습니다. 결제한 결과를 연 뒤 마이페이지에 리포트 저장을 눌러 주세요.
+                  </p>
+                ) : (
+                  reports.map((r) => (
+                    <div key={r.id} className="rounded-2xl border border-border bg-secondary/20 p-5 transition-colors hover:border-primary/30">
+                      <div className="flex items-start gap-4">
+                        <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10">
+                          <BookOpen className="size-6 text-primary" />
+                        </div>
+                        <div className="flex-1">
+                          <div className="mb-1 flex items-center gap-2">
+                            <span className="shrink-0 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-400">정통사주</span>
+                            <span className="text-xs text-muted-foreground">{formatDateDot(r.created_at)}</span>
+                          </div>
+                          <h3 className="break-keep text-sm font-bold text-foreground">{r.title}</h3>
+                          <p className="mt-1 text-xs text-muted-foreground">{formatWon(r.listed_amount)} 상품 기준</p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <Link href={`/mypage/report/${r.id}`} className="flex items-center gap-1.5 rounded-full border border-primary/50 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20">
+                              <ChevronRight className="size-3.5" /> 다시 보기
+                            </Link>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {tab === 'subscription' && (
+              <div className="space-y-4">
+                {isSubscriptionLive(subscription) && subscription ? (
+                  <div className="rounded-2xl border border-primary/30 bg-primary/8 p-5">
+                    <p className="text-xs font-semibold tracking-wider text-primary uppercase">내 구독</p>
+                    <h3 className="mt-2 text-lg font-bold text-foreground">{planLabel(subscription.plan)}</h3>
+                    <p className="mt-2 text-sm font-medium text-emerald-400">활성</p>
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      이용 만료일: {formatDateDot(subscription.current_period_end)}
+                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      다음 결제일: {formatDateDot(subscription.current_period_end)}
+                    </p>
+                    <p className="mt-3 break-keep text-xs text-muted-foreground">
+                      카드 정기결제는 아직 연동 전입니다. 지금은 테스트 결제로 이 날짜까지 이용 권한이 계정에 남아 있습니다.
+                    </p>
+                    {subscription.plan === 'annual' && (
+                      <p className="mt-4 rounded-xl border border-border bg-secondary/30 px-4 py-3 text-sm text-foreground">
+                        테마 운세 무료 이용권 {subscription.theme_credit_remaining}회 남음
+                      </p>
+                    )}
+                    <p className="mt-4 text-sm text-foreground/85">
+                      테마 운세는 구독자 특별가 {formatWon(THEME_SUBSCRIBER_AMOUNT)}가 자동으로 적용됩니다. 쿠폰을 따로 받을 필요는 없습니다.
+                    </p>
+                    <Link href="/theme/wealth" className="cosmic-btn mt-5 inline-flex">
+                      테마 운세 이용하기
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-border bg-secondary/20 p-6">
+                    <p className="text-sm text-muted-foreground">이용 중인 구독이 없습니다.</p>
+                    <Link href="/subscription" className="cosmic-btn mt-4 inline-flex">
+                      구독 알아보기
+                    </Link>
+                  </div>
+                )}
+                <div className="rounded-2xl border border-border bg-secondary/20 p-5">
+                  <h3 className="text-base font-bold text-foreground">월간 리포트 관심사</h3>
+                  <p className="mt-2 break-keep text-sm text-muted-foreground">
+                    나이로 직업을 추측하지 않습니다. 관심사와 현재 상황은 직접 고릅니다. 월간 개인 맞춤 리포트 본문은 준비 중이며 고른 값은 계정에 먼저 저장됩니다.
+                  </p>
+                  <div className="mt-4">
+                    <SubscriptionFocusEditor
+                      interests={focusInterests}
+                      situation={lifeSituation}
+                      onInterestsChange={setFocusInterests}
+                      onSituationChange={setLifeSituation}
+                      onSave={() => {
+                        setFocusNote('')
+                        setFocusSaving(true)
+                        void saveOwnSubscriptionFocus(focusInterests, lifeSituation)
+                          .then(() => {
+                            setProfile((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    subscription_interests: focusInterests,
+                                    life_situation: lifeSituation,
+                                  }
+                                : prev,
+                            )
+                            setFocusNote('저장했습니다.')
+                          })
+                          .catch((e) => {
+                            setFocusNote(e instanceof Error ? e.message : '저장하지 못했습니다.')
+                          })
+                          .finally(() => setFocusSaving(false))
+                      }}
+                      saving={focusSaving}
+                      saveLabel="관심사 저장하기"
+                    />
+                  </div>
+                  {focusNote && <p className="mt-3 text-sm text-foreground/85">{focusNote}</p>}
+                </div>
+              </div>
+            )}
+
+            {tab === 'payments' && (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  금액은 상품 표시가이며 결제사 검증 금액이 아닙니다. 구독과 테마 이용권은 테스트 결제 기록입니다.
+                </p>
+                {orders.length === 0 && reports.length === 0 ? (
+                  <p className="rounded-2xl border border-border bg-secondary/20 p-6 text-center text-sm text-muted-foreground">
+                    연결된 결제 흐름 기록이 아직 없습니다.
+                  </p>
+                ) : (
+                  <>
+                    {orders.map((p) => (
+                      <div key={p.id} className="flex items-center gap-4 rounded-2xl border border-border bg-secondary/20 p-5">
+                        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10">
+                          <Receipt className="size-5 text-primary" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="break-keep text-sm font-bold text-foreground">{p.title}</p>
+                          <p className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                            <span>{p.id.slice(0, 8)}</span>
+                            <span className="flex items-center gap-1"><Calendar className="size-3" /> {formatDateDot(p.created_at)}</span>
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-sm font-bold text-primary">{formatWon(p.amount)}</p>
+                      </div>
+                    ))}
+                    {orders.length === 0 && reports.map((p) => (
+                      <div key={p.id} className="flex items-center gap-4 rounded-2xl border border-border bg-secondary/20 p-5">
+                        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10">
+                          <Receipt className="size-5 text-primary" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="break-keep text-sm font-bold text-foreground">{p.title}</p>
+                          <p className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                            <span>{p.id.slice(0, 8)}</span>
+                            <span className="flex items-center gap-1"><Calendar className="size-3" /> {formatDateDot(p.created_at)}</span>
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-sm font-bold text-primary">{formatWon(p.listed_amount)}</p>
+                      </div>
+                    ))}
+                  </>
+                )}
+                <div className="mt-6 flex justify-center gap-4 text-sm text-muted-foreground">
+                  <Link href="/terms" className="transition-colors hover:text-foreground">이용약관</Link>
+                  <span className="text-border">|</span>
+                  <Link href="/privacy" className="transition-colors hover:text-foreground">개인정보처리방침</Link>
+                  <span className="text-border">|</span>
+                  <Link href="/refund" className="transition-colors hover:text-foreground">환불규정</Link>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </section>
     </main>

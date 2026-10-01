@@ -1,19 +1,27 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { User as User2, Calendar, Clock, Venus, Mars, MapPin, Heart, Sparkles } from 'lucide-react'
-import { REGIONS } from '@/lib/saju'
-import { calculateSaju, type SajuResult } from '@/lib/saju'
-import { CosmicBackground } from './cosmic-background'
+import { User as User2, Calendar, Clock, Venus, Mars, Heart, Sparkles } from 'lucide-react'
+import { calculateSaju, parseClockTime, type SajuResult } from '@/lib/saju'
+import { BirthClockFields, BIRTH_CLOCK_ERROR } from '@/components/birth-clock-fields'
+import { BirthRegionPicker } from '@/components/birth-region-picker'
+import {
+  HOUR_REGION_HINT_KNOWN,
+  HOUR_REGION_HINT_UNKNOWN,
+  useBirthRegionInput,
+} from '@/components/use-birth-region-input'
 
 type PersonForm = {
   name: string
   year: number
   month: number
   day: number
-  hour: number
+  hourText: string
+  minuteText: string
+  hourUnknown: boolean
+  timeError: string
+  calendar: 'solar' | 'lunar' | 'lunar-leap'
   gender: 'male' | 'female'
-  regionIndex: number
 }
 
 const CURRENT_YEAR = new Date().getFullYear()
@@ -21,31 +29,23 @@ const YEARS = Array.from({ length: 100 }, (_, i) => CURRENT_YEAR - i)
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1)
 
-const HOURS: { label: string; value: number }[] = [
-  { label: '자시 (23:00~00:59)', value: 0 },
-  { label: '축시 (01:00~02:59)', value: 2 },
-  { label: '인시 (03:00~04:59)', value: 4 },
-  { label: '묘시 (05:00~06:59)', value: 6 },
-  { label: '진시 (07:00~08:59)', value: 8 },
-  { label: '사시 (09:00~10:59)', value: 10 },
-  { label: '오시 (11:00~12:59)', value: 12 },
-  { label: '미시 (13:00~14:59)', value: 14 },
-  { label: '신시 (15:00~16:59)', value: 16 },
-  { label: '유시 (17:00~18:59)', value: 18 },
-  { label: '술시 (19:00~20:59)', value: 20 },
-  { label: '해시 (21:00~22:59)', value: 22 },
-]
-
 const selectClass = 'cosmic-select'
 const labelClass = 'cosmic-label'
 
-function PersonInput({ label, person, onChange }: {
+function PersonInput({
+  label,
+  idPrefix,
+  person,
+  onChange,
+  region,
+}: {
   label: string
+  idPrefix: string
   person: PersonForm
   onChange: (p: PersonForm) => void
+  region: ReturnType<typeof useBirthRegionInput>
 }) {
-  const region = REGIONS[person.regionIndex]
-
+  const parsed = person.hourUnknown ? null : parseClockTime(person.hourText, person.minuteText)
   return (
     <div className="cosmic-card p-5">
       <p className="mb-4 flex items-center gap-2 text-sm font-bold text-primary">
@@ -64,7 +64,24 @@ function PersonInput({ label, person, onChange }: {
       </div>
 
       <div className="mb-4">
-        <span className={labelClass}><Calendar className="size-4" /> 생년월일 (양력)</span>
+        <span className={labelClass}><Calendar className="size-4" /> 생년월일</span>
+        <div className="mb-3 grid grid-cols-3 gap-2">
+          {([
+            ['solar', '양력'],
+            ['lunar', '음력'],
+            ['lunar-leap', '음력 윤달'],
+          ] as const).map(([value, calLabel]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => onChange({ ...person, calendar: value })}
+              aria-pressed={person.calendar === value}
+              className={`rounded-lg border px-2 py-2 text-sm transition-colors ${person.calendar === value ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground'}`}
+            >
+              {calLabel}
+            </button>
+          ))}
+        </div>
         <div className="grid grid-cols-3 gap-2">
           <select aria-label="연도" value={person.year} onChange={(e) => onChange({ ...person, year: Number(e.target.value) })} className={selectClass}>
             {YEARS.map((y) => <option key={y} value={y}>{y}년</option>)}
@@ -79,10 +96,21 @@ function PersonInput({ label, person, onChange }: {
       </div>
 
       <div className="mb-4">
-        <label className={labelClass}><Clock className="size-4" /> 출생 시간</label>
-        <select value={person.hour} onChange={(e) => onChange({ ...person, hour: Number(e.target.value) })} className={selectClass}>
-          {HOURS.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}
-        </select>
+        <span className={labelClass}><Clock className="size-4" /> 출생 시간</span>
+        <BirthClockFields
+          hourText={person.hourText}
+          minuteText={person.minuteText}
+          onHourText={(value) => onChange({ ...person, hourText: value, timeError: '' })}
+          onMinuteText={(value) => onChange({ ...person, minuteText: value, timeError: '' })}
+          unknown={person.hourUnknown}
+          onUnknownChange={(checked) => {
+            onChange({ ...person, hourUnknown: checked, timeError: '' })
+            if (checked) region.clearTriedSubmit()
+          }}
+          error={person.timeError}
+          idPrefix={idPrefix}
+          hint={person.hourUnknown ? HOUR_REGION_HINT_UNKNOWN : HOUR_REGION_HINT_KNOWN}
+        />
       </div>
 
       <div className="mb-4">
@@ -99,13 +127,12 @@ function PersonInput({ label, person, onChange }: {
         </div>
       </div>
 
-      <div>
-        <label className={labelClass}><MapPin className="size-4" /> 출생 권역</label>
-        <select value={person.regionIndex} onChange={(e) => onChange({ ...person, regionIndex: Number(e.target.value) })} className={selectClass}>
-          {REGIONS.map((r, i) => <option key={r.name} value={i}>{r.name}</option>)}
-        </select>
-        <p className="mt-1 text-xs text-muted-foreground/70">시차: {region.offsetMin > 0 ? '+' : ''}{region.offsetMin}분</p>
-      </div>
+      <BirthRegionPicker {...region.pickerProps(
+        parsed?.hour ?? -1,
+        person.hourUnknown,
+        false,
+        parsed?.minute ?? 0,
+      )} />
     </div>
   )
 }
@@ -115,24 +142,66 @@ export function CompatibilityForm({
 }: {
   onSubmit: (a: { name: string; result: SajuResult }, b: { name: string; result: SajuResult }) => void
 }) {
+  const regionA = useBirthRegionInput('birth-region-search-a')
+  const regionB = useBirthRegionInput('birth-region-search-b')
   const [personA, setPersonA] = useState<PersonForm>({
-    name: '', year: 1995, month: 1, day: 1, hour: 12, gender: 'male', regionIndex: 0,
+    name: '', year: 1995, month: 1, day: 1, hourText: '', minuteText: '', hourUnknown: false, timeError: '', calendar: 'solar', gender: 'male',
   })
   const [personB, setPersonB] = useState<PersonForm>({
-    name: '', year: 1995, month: 6, day: 15, hour: 14, gender: 'female', regionIndex: 0,
+    name: '', year: 1995, month: 6, day: 15, hourText: '', minuteText: '', hourUnknown: false, timeError: '', calendar: 'solar', gender: 'female',
   })
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
-    const regionA = REGIONS[personA.regionIndex]
-    const regionB = REGIONS[personB.regionIndex]
+    let nextA = { ...personA, timeError: '' }
+    let nextB = { ...personB, timeError: '' }
+    let hourA = -1
+    let minuteA = 0
+    let hourB = -1
+    let minuteB = 0
+
+    if (!personA.hourUnknown) {
+      const parsed = parseClockTime(personA.hourText, personA.minuteText)
+      if (!parsed) nextA = { ...nextA, timeError: BIRTH_CLOCK_ERROR }
+      else {
+        hourA = parsed.hour
+        minuteA = parsed.minute
+      }
+    }
+    if (!personB.hourUnknown) {
+      const parsed = parseClockTime(personB.hourText, personB.minuteText)
+      if (!parsed) nextB = { ...nextB, timeError: BIRTH_CLOCK_ERROR }
+      else {
+        hourB = parsed.hour
+        minuteB = parsed.minute
+      }
+    }
+    if (nextA.timeError || nextB.timeError) {
+      setPersonA(nextA)
+      setPersonB(nextB)
+      return
+    }
+    if (regionA.blockIfInvalid(personA.hourUnknown)) return
+    if (regionB.blockIfInvalid(personB.hourUnknown)) return
     const resultA = calculateSaju({
-      year: personA.year, month: personA.month, day: personA.day, hour: personA.hour,
-      calendar: 'solar', cityOffsetMin: regionA.offsetMin, gender: personA.gender,
+      year: personA.year,
+      month: personA.month,
+      day: personA.day,
+      hour: hourA,
+      minute: minuteA,
+      calendar: personA.calendar,
+      cityOffsetMin: regionA.cityOffsetMin,
+      gender: personA.gender,
     })
     const resultB = calculateSaju({
-      year: personB.year, month: personB.month, day: personB.day, hour: personB.hour,
-      calendar: 'solar', cityOffsetMin: regionB.offsetMin, gender: personB.gender,
+      year: personB.year,
+      month: personB.month,
+      day: personB.day,
+      hour: hourB,
+      minute: minuteB,
+      calendar: personB.calendar,
+      cityOffsetMin: regionB.cityOffsetMin,
+      gender: personB.gender,
     })
     onSubmit(
       { name: personA.name.trim() || 'A', result: resultA },
@@ -142,7 +211,6 @@ export function CompatibilityForm({
 
   return (
     <main className="cosmic-bg">
-      <CosmicBackground />
       <section className="cosmic-section mx-auto max-w-3xl scroll-mt-20">
         <div className="cosmic-header cosmic-anim mb-12">
           <span className="cosmic-eyebrow">Compatibility Analysis</span>
@@ -152,8 +220,8 @@ export function CompatibilityForm({
 
         <form onSubmit={handleSubmit} className="cosmic-card cosmic-anim cosmic-anim-1 p-6 sm:p-8">
           <div className="grid gap-6 sm:grid-cols-2">
-            <PersonInput label="첫 번째 사람" person={personA} onChange={setPersonA} />
-            <PersonInput label="두 번째 사람" person={personB} onChange={setPersonB} />
+            <PersonInput label="첫 번째 사람" idPrefix="compat-a" person={personA} onChange={setPersonA} region={regionA} />
+            <PersonInput label="두 번째 사람" idPrefix="compat-b" person={personB} onChange={setPersonB} region={regionB} />
           </div>
 
           <button type="submit" className="cosmic-btn w-full">

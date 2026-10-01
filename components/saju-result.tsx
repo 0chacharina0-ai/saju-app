@@ -1,12 +1,18 @@
 'use client'
 
-import { useState, useMemo, useRef, useCallback } from 'react'
-import { Download, RotateCcw, Sparkles, Compass, Anchor, Save as Waves, BookOpen, Circle as HelpCircle, Heart, Users, Calendar, CircleCheck as CheckCircle2, Bell, PenLine, Link2, Hop as Home, Share2, Printer, ChevronRight, Brain } from 'lucide-react'
+import { useState, useMemo, useEffect } from 'react'
+import { Sparkles, Compass, Anchor, Save as Waves, BookOpen, Circle as HelpCircle, Heart, Users, Calendar, CircleCheck as CheckCircle2, Bell, PenLine, Link2, Hop as Home, Brain } from 'lucide-react'
 import type { SajuFormValues } from '@/components/saju-form'
 import type { AdditionalAnswers } from '@/components/additional-questions'
-import { ELEMENTS, type ElementKey, type SajuResult } from '@/lib/saju'
-import { generateDeepReport, generateQASection, generateIntegratedSolution, type ReportSection, type IntegratedSolution } from '@/lib/report-generator'
-import { cleanText } from '@/lib/text-utils'
+import { ELEMENTS, formatClockTime, shiChenLabel, type ElementKey, type SajuResult } from '@/lib/saju'
+import { generateDeepReport, generateQASection, generateIntegratedSolution, fourPillarsReading, stemYangEumLabel, buildChapterGuides, type ReportSection, type IntegratedSolution } from '@/lib/report-generator'
+import { godPlain, palaceScene } from '@/lib/report-life-depth'
+import { cleanText, displayDiShi, displayGanZhi, displayHideGan, displayKongWang, displayNaYin, displaySajuProse, displayShiShen, toMeaningParagraphs, withEuroRo } from '@/lib/text-utils'
+import { ResultSaveActions } from '@/components/result-save-actions'
+import { printDocument } from '@/lib/print-document'
+import { ChapterGuideIntro, ChapterGuideNext } from '@/components/report-cosmic-guide'
+import { CosmicGuardian } from '@/components/cosmic-guardian'
+import { ELEMENT_PARTNER, spouseElementKey, spousePortraitSrc } from '@/lib/theme-love-pages'
 
 const ELEMENT_STYLES: Record<ElementKey, { text: string; bg: string; border: string; bar: string; glow: string; hex: string }> = {
   wood: { text: 'text-wood', bg: 'bg-wood/10', border: 'border-wood/40', bar: 'bg-wood', glow: 'shadow-[0_0_20px_-4px_var(--wood)]', hex: '#4ade80' },
@@ -16,19 +22,19 @@ const ELEMENT_STYLES: Record<ElementKey, { text: string; bg: string; border: str
   water: { text: 'text-water', bg: 'bg-water/10', border: 'border-water/40', bar: 'bg-water', glow: 'shadow-[0_0_20px_-4px_var(--water)]', hex: '#60a5fa' },
 }
 
-const ELEMENT_ICONS: Record<ElementKey, string> = { wood: '木', fire: '火', earth: '土', metal: '金', water: '水' }
+const ELEMENT_ICONS: Record<ElementKey, string> = { wood: '목', fire: '화', earth: '토', metal: '금', water: '수' }
 const ELEMENT_KR: Record<ElementKey, string> = { wood: '목', fire: '화', earth: '토', metal: '금', water: '수' }
 
 const INTERACTION_TABS = [
-  { key: '천간합', label: '천간합' },
-  { key: '천간충', label: '천간충' },
-  { key: '지지육합', label: '지지육합' },
-  { key: '지지삼합', label: '지지삼합' },
-  { key: '지지충', label: '지지충' },
-  { key: '지지형', label: '지지형' },
-  { key: '지지해', label: '지지해' },
-  { key: '원진', label: '원진' },
-  { key: '귀문관', label: '귀문관' },
+  { key: '천간합', label: '판단이 맞물리는 리듬' },
+  { key: '천간충', label: '판단이 부딪히는 리듬' },
+  { key: '지지육합', label: '생활이 깊게 맞물리는 리듬' },
+  { key: '지지삼합', label: '여러 힘이 한곳으로 모이는 리듬' },
+  { key: '지지충', label: '생활 속도가 정면으로 부딪히는 리듬' },
+  { key: '지지형', label: '속으로 긴장이 쌓이기 쉬운 리듬' },
+  { key: '지지해', label: '보이지 않게 어긋나기 쉬운 리듬' },
+  { key: '원진', label: '억울함이 반복되기 쉬운 리듬' },
+  { key: '귀문관', label: '직관이 날카로워지는 리듬' },
 ] as const
 
 const SHENG_MAP: Record<ElementKey, ElementKey> = { wood: 'fire', fire: 'earth', earth: 'metal', metal: 'water', water: 'wood' }
@@ -67,7 +73,7 @@ function DonutChart({ counts }: { counts: Record<ElementKey, number> }) {
   }
 
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-6">
+    <div className="flex w-full min-w-0 flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-6">
       <svg viewBox="0 0 180 180" className="size-40 shrink-0">
         {segments.map((seg) => {
           if (seg.pct === 0) return null
@@ -79,15 +85,15 @@ function DonutChart({ counts }: { counts: Record<ElementKey, number> }) {
         <text x={cx} y={cy - 5} textAnchor="middle" className="fill-foreground text-lg font-bold">오행</text>
         <text x={cx} y={cy + 15} textAnchor="middle" className="fill-muted-foreground text-sm">총 {total}개</text>
       </svg>
-      <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-1">
+      <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:grid-cols-1">
         {keys.map((key) => {
           const style = ELEMENT_STYLES[key]
           const pct = ((counts[key] / total) * 100).toFixed(0)
           const status = counts[key] === 0 ? '결여' : counts[key] >= 3 ? '과다' : counts[key] >= 2 ? '발달' : '적정'
           return (
-            <div key={key} className="flex items-center gap-2 text-sm">
+            <div key={key} className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
               <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: style.hex }} />
-              <span className={`font-medium ${style.text}`}>{ELEMENT_KR[key]} {ELEMENTS[key].label}</span>
+              <span className={`min-w-0 font-medium ${style.text}`}>{ELEMENTS[key].kr}</span>
               <span className="text-muted-foreground">{counts[key]}개 · {pct}%</span>
               <span className={`ml-auto rounded-full px-2 py-0.5 text-[0.6rem] font-semibold ${counts[key] === 0 ? 'bg-red-500/20 text-red-400' : counts[key] >= 3 ? 'bg-orange-500/20 text-orange-400' : counts[key] >= 2 ? 'bg-green-500/20 text-green-400' : 'bg-blue-500/20 text-blue-400'}`}>{status}</span>
             </div>
@@ -107,7 +113,7 @@ function PentagonDiagram({ dayMaster }: { dayMaster: ElementKey }) {
     const angle = (i * 72 - 90) * (Math.PI / 180)
     return { key, x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) }
   })
-  const posMap = Object.fromEntries(positions.map((p) => [p.key, p])) as Record<ElementKey, { x: number; y: number }>
+  const posMap = Object.fromEntries(positions.map((p) => [p.key, p])) as unknown as Record<ElementKey, { x: number; y: number }>
 
   return (
     <svg viewBox="0 0 200 200" className="mx-auto size-48">
@@ -170,8 +176,44 @@ function ScoreBar({ score, label }: { score: number; label?: string }) {
         </div>
         <span className={`text-base font-bold ${scoreColors}`}>{score}%</span>
       </div>
-      <p className="text-[0.65rem] leading-relaxed text-muted-foreground/60">{SCORE_GUIDE}</p>
+      <p className="saju-report-prose text-sm leading-relaxed text-muted-foreground/70">{SCORE_GUIDE}</p>
     </div>
+  )
+}
+
+const REPORT_CHAPTERS = [
+  { id: 'basic-analysis', n: 1, title: '나의 사주 전체 구조와 핵심 특징' },
+  { id: 'wealth', n: 2, title: '재물·자산 흐름' },
+  { id: 'love', n: 3, title: '연애·이성·인연' },
+  { id: 'career', n: 4, title: '커리어·직업·성공' },
+  { id: 'work', n: 5, title: '직장·사회생활' },
+  { id: 'health', n: 6, title: '건강·생활' },
+  { id: 'daeun-seun', n: 7, title: '대운·세운·시기별 흐름' },
+  { id: 'summary', n: 8, title: '종합 해석' },
+] as const
+
+function ReportChapter({
+  id,
+  n,
+  title,
+  guide,
+  children,
+}: {
+  id: string
+  n: number
+  title: string
+  guide?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <section id={id} className="saju-report-chapter mt-14 w-full min-w-0 first:mt-6">
+      <div className="mb-5 flex w-full min-w-0 items-start gap-3 border-b border-border/80 pb-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/10 font-serif text-base font-bold text-primary">{String(n).padStart(2, '0')}</span>
+        <h3 className="min-w-0 flex-1 break-keep font-serif text-lg font-bold sm:text-xl">{title}</h3>
+      </div>
+      {guide}
+      <div className="saju-report-body w-full min-w-0">{children}</div>
+    </section>
   )
 }
 
@@ -179,16 +221,15 @@ function DeepReportSection({ section }: { section: ReportSection }) {
   const keywordColors = ['bg-amber-500/15 text-amber-400 border-amber-500/30', 'bg-sky-500/15 text-sky-400 border-sky-500/30', 'bg-rose-500/15 text-rose-400 border-rose-500/30']
 
   return (
-    <div className="mt-10 rounded-3xl border border-primary/30 bg-gradient-to-br from-primary/5 via-accent/5 to-transparent p-6 sm:p-8">
-      <div className="mb-4 flex items-center gap-3 border-b border-border pb-4">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/10 font-serif text-lg font-bold text-primary">
-          {section.step}
+    <div className="mt-6 w-full min-w-0 rounded-3xl border border-primary/30 bg-gradient-to-br from-primary/5 via-accent/5 to-transparent p-4 sm:p-6 md:p-8">
+      <div className="mb-4 flex w-full min-w-0 items-center gap-3 border-b border-border pb-4">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/10">
+          <BookOpen className="size-5 text-primary" />
         </div>
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <h4 className="break-keep font-serif text-lg font-bold">{section.title}</h4>
-          <p className="break-keep text-base text-muted-foreground">{section.subtitle}</p>
+          <p className="saju-report-prose break-keep text-base text-muted-foreground">{section.subtitle}</p>
         </div>
-        <BookOpen className="size-5 shrink-0 text-primary/60" />
       </div>
 
       {section.keywords && section.keywords.length > 0 && (
@@ -210,128 +251,122 @@ function DeepReportSection({ section }: { section: ReportSection }) {
         </div>
       </div>
 
-      <p className="break-keep mb-5 text-base leading-relaxed text-foreground/90 whitespace-pre-line">{cleanText(section.intro)}</p>
-
-      <div className="mb-6 rounded-xl border-l-4 border-primary bg-primary/8 p-4">
-        <p className="break-keep text-base font-semibold leading-relaxed text-primary whitespace-pre-line">{cleanText(section.highlight)}</p>
+      <div className="cosmic-prose cosmic-reading-block saju-report-prose mb-5">
+        {toMeaningParagraphs(section.intro).map((para, i) => (
+          <p key={i} className="text-base leading-relaxed text-foreground/90">{para}</p>
+        ))}
       </div>
 
-      <div className="mb-5">
-        <p className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground/70">구체적 발현 형태</p>
+      <div className="mb-6 w-full min-w-0 rounded-xl border-l-4 border-primary bg-primary/8 p-4">
+        <div className="cosmic-prose cosmic-reading-block saju-report-prose">
+          {toMeaningParagraphs(section.highlight).map((para, i) => (
+            <p key={i} className="text-base font-semibold leading-relaxed text-primary">{para}</p>
+          ))}
+        </div>
+      </div>
+
+      <div className="mb-5 w-full min-w-0">
+        <p className="mb-3 text-sm font-semibold tracking-wider text-muted-foreground/70">실제 생활에서 나타나는 모습</p>
         <div className="space-y-3">
           {section.episodes.map((ep, i) => (
-            <div key={i} className="rounded-xl border border-border/60 bg-background/40 p-4">
+            <div key={i} className="w-full min-w-0 rounded-xl border border-border/60 bg-background/40 p-4">
               <p className="break-keep mb-1.5 text-base font-semibold text-foreground">{ep.label}</p>
-              <p className="break-keep text-base leading-relaxed text-muted-foreground whitespace-pre-line">{cleanText(ep.text)}</p>
+              <div className="cosmic-prose cosmic-reading-block saju-report-prose">
+                {toMeaningParagraphs(ep.text).map((para, pi) => (
+                  <p key={pi} className="break-keep text-base leading-relaxed text-muted-foreground whitespace-pre-line">{para}</p>
+                ))}
+              </div>
+              {ep.evidence ? (
+                <p className="mt-3 break-keep text-sm leading-relaxed text-muted-foreground/70">생활에서 잘 보이는 자리 · {ep.evidence}</p>
+              ) : null}
             </div>
           ))}
         </div>
       </div>
 
       {section.insights && section.insights.length > 0 && (
-        <div className="mb-5 rounded-xl border border-accent/30 bg-accent/5 p-4">
+        <div className="mb-5 w-full min-w-0 rounded-xl border border-accent/30 bg-accent/5 p-4">
           <p className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-accent">
             <Sparkles className="size-3.5" /> 핵심 통찰
           </p>
           <ul className="space-y-2.5">
             {section.insights.map((insight, i) => (
-              <li key={i} className="flex items-start gap-2">
+              <li key={i} className="flex min-w-0 items-start gap-2">
                 <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-accent" />
-                <p className="break-keep text-base leading-relaxed text-foreground/80">{cleanText(insight)}</p>
+                <p className="saju-report-prose min-w-0 flex-1 break-keep text-base leading-relaxed text-foreground/80">{cleanText(insight)}</p>
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      <div className="mb-5 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-border bg-secondary/20 p-4">
+      <div className="mb-5 grid w-full min-w-0 gap-3 md:grid-cols-2">
+        <div className="min-w-0 rounded-xl border border-border bg-secondary/20 p-4">
           <p className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-muted-foreground/70">👁️ 내면의 시선 (내가 바라보는 나)</p>
-          <p className="break-keep text-base leading-relaxed text-foreground/80">{cleanText(section.innerVsOuter.inner)}</p>
+          <p className="saju-report-prose break-keep text-base leading-relaxed text-foreground/80">{cleanText(section.innerVsOuter.inner)}</p>
         </div>
-        <div className="rounded-xl border border-border bg-secondary/20 p-4">
+        <div className="min-w-0 rounded-xl border border-border bg-secondary/20 p-4">
           <p className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-muted-foreground/70">👥 타인의 시선 (사회적 페르소나)</p>
-          <p className="break-keep text-base leading-relaxed text-foreground/80">{cleanText(section.innerVsOuter.outer)}</p>
+          <p className="saju-report-prose break-keep text-base leading-relaxed text-foreground/80">{cleanText(section.innerVsOuter.outer)}</p>
         </div>
       </div>
 
       {section.innerVsOuter.gap && (
-        <div className="mb-5 rounded-xl border-2 border-primary/30 bg-gradient-to-br from-primary/8 to-accent/5 p-4">
+        <div className="mb-5 w-full min-w-0 rounded-xl border-2 border-primary/30 bg-gradient-to-br from-primary/8 to-accent/5 p-4">
           <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-primary">⚖️ 자아 갭(Gap) 해법 — 내면과 외면의 온도 차 완화</p>
-          <p className="break-keep text-base leading-relaxed text-foreground/80">{cleanText(section.innerVsOuter.gap)}</p>
+          <p className="saju-report-prose break-keep text-base leading-relaxed text-foreground/80">{cleanText(section.innerVsOuter.gap)}</p>
         </div>
       )}
 
-      <div className="mb-5 rounded-xl border border-primary/20 bg-primary/5 p-4">
+      <div className="mb-5 w-full min-w-0 rounded-xl border border-primary/20 bg-primary/5 p-4">
         <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-primary">
           <Sparkles className="size-3.5" /> 일상 에피소드
         </p>
-        <p className="break-keep text-base leading-relaxed text-foreground/80 whitespace-pre-line">{cleanText(section.microScenario)}</p>
+        <p className="saju-report-prose break-keep text-base leading-relaxed text-foreground/80 whitespace-pre-line">{cleanText(section.microScenario)}</p>
       </div>
 
-      <p className="break-keep border-t border-border pt-4 text-base italic leading-relaxed text-muted-foreground/80 whitespace-pre-line">{cleanText(section.closing)}</p>
+      <p className="saju-report-prose break-keep border-t border-border pt-4 text-base italic leading-relaxed text-muted-foreground/80 whitespace-pre-line">{cleanText(section.closing)}</p>
     </div>
   )
 }
 
 function GuideBox({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-border bg-secondary/20 p-4 text-center">
+    <div className="rounded-xl border border-border bg-secondary/20 p-4 text-left">
       <p className="mb-1 text-base font-semibold text-primary">{title}</p>
       <p className="break-keep text-sm leading-relaxed text-muted-foreground">{children}</p>
     </div>
   )
 }
 
-function NextStepButton({ label, onClick }: { label: string; onClick: () => void }) {
+function SpouseAtmospherePreview({
+  result,
+  gender,
+}: {
+  result: SajuResult
+  gender: 'male' | 'female'
+}) {
+  const el = spouseElementKey(result, gender)
+  const portrait = ELEMENT_PARTNER[el]
   return (
-    <button type="button" onClick={onClick}
-      className="group mt-6 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-primary bg-primary/10 px-6 py-4 text-base font-bold text-primary transition-all hover:bg-primary/20 hover:shadow-lg">
-      {label}
-      <ChevronRight className="size-5 transition-transform group-hover:translate-x-1" />
-    </button>
-  )
-}
-
-function FinalCTAButtons({ onDownload, onShare, onReset }: { onDownload: () => void; onShare: () => void; onReset: () => void }) {
-  return (
-    <div className="no-print mt-8 space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <button type="button" onClick={onDownload}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-foreground bg-primary px-6 py-4 text-base font-bold text-primary-foreground shadow-[6px_6px_0_0_var(--accent)] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[9px_9px_0_0_var(--accent)] active:translate-x-1 active:translate-y-1 active:shadow-[2px_2px_0_0_var(--accent)]">
-          <Download className="size-5" /> PDF 다운로드
-        </button>
-        <button type="button" onClick={onShare}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-green-500 bg-green-500/10 px-6 py-4 text-base font-bold text-green-500 transition-all hover:bg-green-500/20">
-          <Share2 className="size-5" /> 카카오톡 결과 공유하기
-        </button>
+    <div className="mt-6 w-full min-w-0 rounded-2xl border border-border bg-secondary/20 p-4 sm:p-5">
+      <h4 className="break-keep font-serif text-base font-semibold text-foreground">배우자의 분위기</h4>
+      <div className="mt-4 flex justify-center">
+        <img
+          src={spousePortraitSrc(gender, el)}
+          alt="사주에서 읽히는 배우자 분위기의 실사 표현"
+          className="aspect-[3/4] h-auto max-h-64 w-full max-w-[13.5rem] rounded-2xl object-cover object-top sm:max-h-72 sm:max-w-[16rem]"
+        />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <button type="button" onClick={() => window.print()}
-          className="inline-flex items-center justify-center gap-2 rounded-full border border-primary/50 bg-primary/10 px-6 py-3 text-base font-semibold text-foreground transition-all hover:border-primary hover:bg-primary/20">
-          <Printer className="size-4" /> 리포트 저장 / 인쇄
-        </button>
-        <button type="button" onClick={onReset}
-          className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-secondary/30 px-6 py-3 text-base font-semibold text-foreground transition-all hover:border-primary hover:text-primary">
-          <RotateCcw className="size-4" /> 새로운 분석 시작
-        </button>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <a href="/theme/wealth" className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-background/40 px-4 py-2.5 text-sm font-semibold transition-all hover:border-primary hover:text-primary break-keep">
-          <Sparkles className="size-4" /> 재물운 리포트
-        </a>
-        <a href="/theme/love" className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-background/40 px-4 py-2.5 text-sm font-semibold transition-all hover:border-primary hover:text-primary break-keep">
-          <Heart className="size-4" /> 연애운 리포트
-        </a>
-        <a href="/compatibility" className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-background/40 px-4 py-2.5 text-sm font-semibold transition-all hover:border-primary hover:text-primary break-keep">
-          <Users className="size-4" /> 궁합 분석하기
-        </a>
-      </div>
+      <p className="saju-report-prose mt-4 break-keep text-base leading-relaxed text-muted-foreground">
+        아래 이미지는 사주에서 읽히는 배우자의 성향과 분위기 그리고 예상되는 연륜과 스타일을 바탕으로 AI가 시각화한 인연의 이미지입니다. 실제 미래 배우자의 얼굴을 정확하게 예측한다는 뜻이 아니며 이 사람이 반드시 배우자가 된다는 뜻도 아닙니다.
+      </p>
+      <p className="saju-report-prose mt-3 break-keep text-base leading-relaxed text-foreground/90">
+        {portrait.look}. {portrait.photoMood}. {portrait.personality}.
+      </p>
     </div>
   )
 }
-
-type TabKey = 'saju' | 'un' | 'interactions'
 
 export function SajuResultView({
   values,
@@ -344,18 +379,15 @@ export function SajuResultView({
   additional: AdditionalAnswers
   onReset: () => void
 }) {
-  const [activeTab, setActiveTab] = useState<TabKey>('saju')
-  const [visitedTabs, setVisitedTabs] = useState<Set<TabKey>>(new Set(['saju']))
-  const [activeInteraction, setActiveInteraction] = useState<string>('천간합')
+  const [openCount, setOpenCount] = useState(1)
+  const [scrollToId, setScrollToId] = useState<string | null>(null)
   const maxCount = Math.max(...Object.values(result.elementCounts))
-  const sajuTabRef = useRef<HTMLDivElement>(null)
-  const unTabRef = useRef<HTMLDivElement>(null)
-  const interactionsTabRef = useRef<HTMLDivElement>(null)
 
   const { emotionalHook: hook, sections: report } = useMemo(() => generateDeepReport(values, result, additional), [values, result, additional])
   const qaSection = useMemo(() => generateQASection(values, result, additional), [values, result, additional])
+  const guides = useMemo(() => buildChapterGuides(values, result), [values, result])
 
-  const handleDownload = () => { window.print() }
+  const handleDownload = () => { printDocument() }
   const handleShare = () => {
     if (navigator.share) {
       navigator.share({ title: `${values.name}님의 명리 운명 리포트`, text: hook, url: window.location.href }).catch(() => {})
@@ -380,34 +412,25 @@ export function SajuResultView({
 
   const integratedSolution = useMemo(() => generateIntegratedSolution(values, result), [values, result])
 
-  const tabSections: Record<TabKey, number[]> = {
-    saju: [1, 2, 3, 4, 5, 6, 7],
-    un: [8],
-    interactions: [9],
-  }
+  const findSection = (step: number) => report.find((s) => s.step === step)!
 
-  const scrollToTab = useCallback((tab: TabKey) => {
-    setActiveTab(tab)
-    setVisitedTabs(prev => new Set(prev).add(tab))
-    const ref = tab === 'saju' ? sajuTabRef : tab === 'un' ? unTabRef : interactionsTabRef
-    setTimeout(() => {
-      ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, 50)
-  }, [])
-
-  const tabs: { key: TabKey; label: string }[] = [
-    { key: 'saju', label: '사주팔자 심층' },
-    { key: 'un', label: '대운 · 연운 · 월운' },
-    { key: 'interactions', label: '합 · 충 (신살) 풀이' },
-  ]
-
-  const allTabsVisited = visitedTabs.has('saju') && visitedTabs.has('un') && visitedTabs.has('interactions')
-
-  // 핵심 키워드 3가지 추출
   const coreKeywords = useMemo(() => {
     const step1 = report.find(s => s.step === 1)
     return step1?.keywords?.slice(0, 3) ?? []
   }, [report])
+
+  useEffect(() => {
+    if (!scrollToId) return
+    document.getElementById(scrollToId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setScrollToId(null)
+  }, [openCount, scrollToId])
+
+  const revealNextChapter = (currentIndex: number) => {
+    const nextIndex = currentIndex + 1
+    if (nextIndex >= REPORT_CHAPTERS.length) return
+    setOpenCount((count) => Math.max(count, nextIndex + 1))
+    setScrollToId(REPORT_CHAPTERS[nextIndex].id)
+  }
 
   // 1:1 맞춤 판독 (표준시 vs 지방시)
   const personalizedReading = useMemo(() => {
@@ -415,28 +438,42 @@ export function SajuResultView({
     const timeStandard = usedLocal ? '지방시(태양시)' : '표준시'
     return {
       timeStandard,
-      text: `${values.name}님의 성향 및 응답 데이터를 미루어보아, ${timeStandard} 기준의 사주 기운이 실제 내면 및 삶의 패턴과 가장 강력하게 일치합니다. 이에 따라 ${values.name}님에게 가장 부합하는 정밀 궤도로 리포트를 해석합니다.`,
+      text: `${values.name}님의 성향과 응답 데이터를 미루어 보면 ${timeStandard} 기준의 사주 기운이 실제 내면과 삶의 패턴과 가장 잘 맞습니다. 이에 따라 ${values.name}님에게 가장 부합하는 정밀 궤도로 리포트를 해석합니다.`,
     }
   }, [values])
 
   return (
-    <section id="saju-result" className="mx-auto max-w-5xl scroll-mt-8 px-4 pb-28 sm:px-6">
-      <div className="mb-6 flex items-center justify-center gap-2 rounded-full border border-green-500/40 bg-green-500/10 px-4 py-2 text-center text-sm font-medium text-green-400">
+    <section id="saju-result" className="saju-report-shell mx-auto w-full min-w-0 max-w-6xl scroll-mt-8 px-4 pb-28 sm:px-6 lg:px-8">
+      <div className="print:hidden mb-6 flex items-center justify-start gap-2 rounded-full border border-green-500/40 bg-green-500/10 px-4 py-2 text-left text-sm font-medium text-green-400">
         <CheckCircle2 className="size-4 shrink-0" /> 전체 리포트가 열렸습니다.
       </div>
 
-      <div className="glass rounded-[2rem] p-4 sm:p-6 md:p-10">
-        {/* 1:1 맞춤 판독 카드 */}
-        <div className="mb-6 rounded-2xl border-2 border-primary/40 bg-gradient-to-br from-primary/10 to-accent/5 p-5">
-          <div className="mb-2 flex items-center gap-2">
-            <Compass className="size-5 text-primary" />
-            <p className="text-base font-bold text-primary">1:1 맞춤 판독 — 시주(時柱) 정밀 교차 판독</p>
+      <div className="print:hidden glass relative w-full min-w-0 overflow-visible rounded-[2rem] p-4 sm:p-6 md:p-10">
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-4">
+          <div className="min-w-0 flex-1 rounded-2xl border-2 border-primary/40 bg-gradient-to-br from-primary/10 to-accent/5 p-5">
+            <div className="mb-2 flex items-center gap-2">
+              <Compass className="size-5 text-primary" />
+              <p className="text-base font-bold text-primary">1:1 맞춤 판독 — 시주 정밀 교차 판독</p>
+            </div>
+            <p className="break-keep text-base leading-relaxed text-foreground/90">{personalizedReading.text}</p>
           </div>
-          <p className="break-keep text-base leading-relaxed text-foreground/90">{personalizedReading.text}</p>
+          <div className="flex shrink-0 justify-center sm:w-[12.5rem] md:w-[16rem]">
+            <CosmicGuardian
+              id="earth"
+              role="precision"
+              size="stage"
+              mobileSize="guide"
+              bubble="이제 조금 더 깊게 내 사주를 살펴볼게요."
+              bubbleSide="top"
+              bubbleLayout="stack"
+              bubbleAlways
+              greet
+            />
+          </div>
         </div>
 
         {/* header */}
-        <header className="mb-8 border-b border-border pb-6 text-center">
+        <header className="mb-8 border-b border-border pb-6 text-left">
           <p className="font-display text-base font-semibold tracking-[0.35em] text-gradient uppercase">
             Myeongri Destiny Report
           </p>
@@ -444,20 +481,28 @@ export function SajuResultView({
             {values.name}님의 명리 운명 리포트
           </h2>
           <p className="break-keep mt-2 text-base text-muted-foreground">
-            {values.calendar === 'solar' ? '양력' : '음력'} {values.year}년 {values.month}월 {values.day}일{values.hour >= 0 ? ` ${values.hour}:00` : ''} · {values.gender === 'male' ? '남성' : '여성'} · {values.region}
+            출생일 {values.calendar === 'solar' ? '양력' : '음력'} {values.year}년 {values.month}월 {values.day}일 · {values.gender === 'male' ? '남성' : '여성'} · {values.region}
+          </p>
+          <p className="break-keep mt-1 text-base text-muted-foreground">
+            {values.hour >= 0
+              ? `출생시간 ${formatClockTime(values.hour, values.minute ?? 0)} · 시간대 ${shiChenLabel(values.hour, values.minute ?? 0)}`
+              : '출생시간 모름'}
           </p>
           <p className="mt-1 text-sm text-muted-foreground/70">
             양력 {result.solarDisplay} · 음력 {result.lunarDisplay}
           </p>
           {values.cityOffsetMin !== 0 && values.hour >= 0 && (
-            <div className="mx-auto mt-3 max-w-md break-keep rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-primary/90">
-              <p className="flex items-center justify-center gap-1.5 font-semibold">
+            <div className="mt-3 max-w-xl break-keep rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-left text-sm text-primary/90">
+              <p className="flex items-center justify-start gap-1.5 font-semibold">
                 <Compass className="size-3.5" /> 지방시(LMT) 보정 적용
               </p>
               <p className="mt-1 text-muted-foreground">
-                입력 시간: {String(values.hour).padStart(2, '0')}:00 → {values.region} 경도 보정 후{' '}
+                입력 시간: {formatClockTime(values.hour, values.minute ?? 0)} → {values.region} 경도 보정 후{' '}
                 <span className="font-bold text-primary">
-                  {String(Math.floor(((values.hour * 60 + values.cityOffsetMin) % 1440 + 1440) % 1440 / 60)).padStart(2, '0')}:{String(Math.floor(((values.hour * 60 + values.cityOffsetMin) % 1440 + 1440) % 1440 % 60)).padStart(2, '0')}
+                  {formatClockTime(
+                    Math.floor(((values.hour * 60 + (values.minute ?? 0) + values.cityOffsetMin) % 1440 + 1440) % 1440 / 60),
+                    ((values.hour * 60 + (values.minute ?? 0) + values.cityOffsetMin) % 1440 + 1440) % 1440 % 60,
+                  )}
                 </span>{' '}
                 ({values.cityOffsetMin > 0 ? '+' : ''}{values.cityOffsetMin}분)
               </p>
@@ -471,7 +516,7 @@ export function SajuResultView({
         </header>
 
         {/* 사주 맹신 방지 안내 */}
-        <div className="mb-6 rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/8 to-accent/5 p-5 text-center">
+        <div className="mb-6 rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/8 to-accent/5 p-5 text-left">
           <p className="break-keep text-sm leading-relaxed text-muted-foreground">
             <span className="font-semibold text-primary">사주는 정해진 운명이 아니라 나만의 궤도를 이해하고 더 나은 방향을 선택하기 위한 지도입니다.</span>
             {' '}운세에 삶을 맹신하기보다 삶의 주도권을 쥐고 지혜롭게 활용하세요.
@@ -485,7 +530,7 @@ export function SajuResultView({
         </div>
 
         {/* 감성 헌사 */}
-        <div className="mb-8 rounded-2xl border border-accent/30 bg-gradient-to-br from-accent/10 to-primary/5 p-5 text-center">
+        <div className="mb-8 rounded-2xl border border-accent/30 bg-gradient-to-br from-accent/10 to-primary/5 p-5 text-left">
           <p className="break-keep text-base font-medium leading-relaxed text-foreground/90 italic">
             &ldquo;{hook}&rdquo;
           </p>
@@ -503,76 +548,95 @@ export function SajuResultView({
 
         {/* 1:1 Q&A */}
         {qaSection && (
-          <div className="mb-8 rounded-2xl border-2 border-primary/40 bg-primary/5 p-5">
+          <div className="mb-8 w-full min-w-0 rounded-2xl border-2 border-primary/40 bg-primary/5 p-5">
             <div className="mb-3 flex items-center gap-2">
               <HelpCircle className="size-5 text-primary" />
               <h3 className="break-keep font-serif text-lg font-bold">1:1 맞춤 풀이</h3>
             </div>
-            <p className="break-keep mb-3 text-base leading-relaxed text-foreground/90 whitespace-pre-line">{cleanText(qaSection.answer)}</p>
+            <p className="saju-report-prose break-keep mb-3 text-base leading-relaxed text-foreground/90 whitespace-pre-line">{cleanText(qaSection.answer)}</p>
             <p className="text-sm text-muted-foreground/70">※ 이 풀이는 입력하신 관심 영역과 질문 관계 상태를 반영한 1:1 분석입니다.</p>
           </div>
         )}
 
-        {/* segment control tabs */}
-        <div className="no-print mb-8 sticky top-2 z-10">
-          <div className="flex gap-1.5 rounded-2xl border border-border bg-secondary/40 p-1.5 backdrop-blur-sm">
-            {tabs.map((tab) => {
-              const isActive = activeTab === tab.key
+        <nav className="no-print mb-10 rounded-2xl border border-border bg-secondary/20 p-5" aria-label="리포트 목차">
+          <p className="mb-3 text-sm font-semibold text-muted-foreground">리포트 목차</p>
+          <ol className="grid gap-2 sm:grid-cols-2">
+            {REPORT_CHAPTERS.map((ch, index) => {
+              const unlocked = index < openCount
               return (
-                <button key={tab.key} type="button" onClick={() => scrollToTab(tab.key)} aria-pressed={isActive}
-                  className={`flex-1 whitespace-nowrap rounded-xl px-3 py-3 text-base font-bold transition-all break-keep ${
-                    isActive
-                      ? 'border-2 border-primary bg-primary text-primary-foreground shadow-[0_0_15px_-2px_var(--primary)]'
-                      : 'border border-transparent bg-secondary/30 text-muted-foreground hover:bg-secondary/50 hover:text-foreground'
-                  }`}>
-                  {tab.label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+              <li key={ch.id}>
+                <a
+                  href={`#${ch.id}`}
+                  aria-disabled={!unlocked}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    if (!unlocked) return
+                    document.getElementById(ch.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }}
+                  className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${unlocked ? 'border-border/70 bg-background/40 text-foreground/90 hover:border-primary hover:text-primary' : 'pointer-events-none border-border/40 bg-background/20 text-muted-foreground/50'}`}
+                >
+                  <span className="font-serif text-primary">{String(ch.n).padStart(2, '0')}</span>
+                  <span className="break-keep">{ch.title}</span>
+                  {!unlocked && <span className="ml-auto text-xs text-muted-foreground/60">다음에서 열림</span>}
+                </a>
+              </li>
+            )})}
+          </ol>
+        </nav>
 
-        {/* TAB 1: 사주팔자 심층 */}
-        <div ref={sajuTabRef} className="scroll-mt-20">
-          {activeTab === 'saju' && (
-            <div className="space-y-8">
-              <div>
-                <h3 className="break-keep mb-4 flex items-center gap-2 font-serif text-lg font-semibold">
-                  <Compass className="size-5 text-primary" /> 사주 팔자
-                </h3>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="w-full min-w-0 space-y-2">
+          <ReportChapter
+            id="basic-analysis"
+            n={1}
+            title="나의 사주 전체 구조와 핵심 특징"
+            guide={<ChapterGuideIntro guardianId="mercury" line={guides.self.intro} expression="idle" />}
+          >
+            <div className="rounded-2xl border-2 border-accent/40 bg-gradient-to-br from-accent/10 to-primary/5 p-5">
+              <p className="mb-3 flex items-center gap-2 text-base font-bold text-accent">
+                <Sparkles className="size-4" /> 한눈에 보는 내 사주 핵심 키워드 3가지 &amp; 총평
+              </p>
+              <div className="mb-4 flex flex-wrap gap-2">
+                {coreKeywords.map((kw, i) => (
+                  <span key={i} className="break-keep rounded-full border border-accent/40 bg-accent/10 px-4 py-1.5 text-base font-bold text-accent">{kw}</span>
+                ))}
+              </div>
+              <p className="saju-report-prose text-base leading-relaxed text-foreground/90">
+                {values.name}님은 {result.dominant.label} 기운이 생활의 전면에 잘 나오고 {result.weakest.label} 기운은 상대적으로 적게 느껴질 수 있습니다. 혼자 밀어붙이는 힘과 맞춰 가는 힘을 한꺼번에 최대로 쓰지 않는 편이 덜 지칩니다. 부족한 {result.weakest.label}의 결은 생활의 작은 습관으로 채우는 쪽이 도움이 됩니다.
+              </p>
+            </div>
+
+            <h4 className="mt-10 mb-4 font-serif text-base font-semibold text-primary">사주팔자 / 천간·지지</h4>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                   {result.pillars.map((p) => {
                     const stemStyle = ELEMENT_STYLES[p.stemElement.key]
                     const branchStyle = ELEMENT_STYLES[p.branchElement.key]
                     return (
-                      <div key={p.key} className={`relative overflow-hidden rounded-2xl border ${stemStyle.border} bg-gradient-to-br from-background/60 via-secondary/40 to-background/30`}>
+                      <div key={p.key} className={`relative min-w-0 overflow-hidden rounded-2xl border ${stemStyle.border} bg-gradient-to-br from-background/60 via-secondary/40 to-background/30`}>
                         <div aria-hidden="true" className={`pointer-events-none absolute -top-8 -right-8 size-24 rounded-full ${stemStyle.bg} blur-2xl`} />
                         <div className="relative border-b border-border/60 py-2 text-center text-base font-medium text-muted-foreground">{p.name}</div>
                         <div className={`relative flex flex-col items-center gap-1 border-b border-border/60 py-4 ${stemStyle.bg}`}>
                           <span className={`font-hanja text-4xl font-bold ${stemStyle.text} glow-${p.stemElement.key}`}>{p.stemHanja}</span>
-                          <span className="text-base text-muted-foreground">{p.stemKr} · {p.stemElement.label}</span>
-                          <span className="mt-1 rounded-full border border-border/60 bg-background/60 px-2 py-0.5 text-sm font-medium">{p.shiShenGan}</span>
+                          <span className="saju-report-prose w-full px-2 text-center text-sm text-muted-foreground">{p.stemKr} · {stemYangEumLabel(p.stemHanja)}</span>
+                          <span className="mt-1 rounded-full border border-border/60 bg-background/60 px-2 py-0.5 text-sm font-medium">{displayShiShen(p.shiShenGan)}</span>
                         </div>
                         <div className={`relative flex flex-col items-center gap-1 border-b border-border/60 py-4 ${branchStyle.bg}`}>
                           <span className={`font-hanja text-4xl font-bold ${branchStyle.text} glow-${p.branchElement.key}`}>{p.branchHanja}</span>
-                          <span className="text-base text-muted-foreground">{p.branchKr} · {p.animal}띠</span>
+                          <span className="saju-report-prose w-full px-2 text-center text-sm text-muted-foreground">{p.branchKr} · {p.branchElement.kr}</span>
                           <span className="mt-1 flex flex-wrap justify-center gap-1">
-                            {p.shiShenZhi.map((s, i) => (<span key={i} className="rounded-full bg-background/60 px-2 py-0.5 text-sm font-medium">{s}</span>))}
+                            {p.shiShenZhi.filter(Boolean).map((s, i) => (<span key={i} className="rounded-full bg-background/60 px-2 py-0.5 text-sm font-medium">{displayShiShen(s)}</span>))}
                           </span>
                         </div>
                         <div className="relative space-y-1.5 px-3 py-3 text-sm">
-                          <div className="flex justify-between"><span className="text-muted-foreground">지장간</span><span className="font-medium">{p.hideGan.join(' ') || '—'}</span></div>
-                          <div className="flex justify-between"><span className="text-muted-foreground">12운성</span><span className="font-medium">{p.diShi}</span></div>
-                          <div className="flex justify-between"><span className="text-muted-foreground">납음</span><span className="font-medium">{p.naYin}</span></div>
-                          <div className="flex justify-between"><span className="text-muted-foreground">공망</span><span className="font-medium">{p.xunKong}</span></div>
+                          <div className="flex justify-between gap-2"><span className="shrink-0 text-muted-foreground">지장간</span><span className="min-w-0 text-right font-medium">{displayHideGan(p.hideGan)}</span></div>
+                          <div className="flex justify-between gap-2"><span className="shrink-0 text-muted-foreground">12운성</span><span className="min-w-0 text-right font-medium">{displayDiShi(p.diShi)}</span></div>
+                          <div className="flex justify-between gap-2"><span className="shrink-0 text-muted-foreground">납음</span><span className="min-w-0 text-right font-medium">{displayNaYin(p.naYin)}</span></div>
+                          <div className="flex justify-between gap-2"><span className="shrink-0 text-muted-foreground">공망</span><span className="min-w-0 text-right font-medium">{displayKongWang(p.xunKong)}</span></div>
                         </div>
                       </div>
                     )
                   })}
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
                   { label: '태원', value: result.taiYuan },
                   { label: '태식', value: result.taiXi },
@@ -581,46 +645,25 @@ export function SajuResultView({
                 ].map((item) => (
                   <div key={item.label} className="rounded-xl border border-border bg-secondary/30 p-3 text-center">
                     <p className="text-base text-muted-foreground">{item.label}</p>
-                    <p className="mt-1 font-serif text-lg font-semibold">{item.value}</p>
+                    <p className="mt-1 font-serif text-lg font-semibold">{displayGanZhi(item.value)}</p>
                   </div>
                 ))}
               </div>
-
-              <div className="rounded-2xl border border-primary/25 bg-primary/5 p-5 text-center">
-                <p className="break-keep text-base text-muted-foreground">
-                  당신의 일간 — &ldquo;나 자신&rdquo;을 상징하는 기운 — 은{' '}
-                  <span className={`font-semibold ${ELEMENT_STYLES[result.dayMaster.key].text}`}>
-                    {result.dayMasterStemKr}({result.dayMaster.label})
-                  </span>{' '}
-                  입니다.
+              <div className="cosmic-prose cosmic-reading-block saju-report-prose mt-4 rounded-2xl border border-primary/25 bg-primary/5 p-5">
+                {toMeaningParagraphs(fourPillarsReading(result, values.hour < 0)).map((para, i) => (
+                  <p key={i} className="break-keep text-base leading-relaxed text-foreground/90">{para}</p>
+                ))}
+                <p className="text-base text-muted-foreground">
+                  일간은 {result.dayMasterStemKr}이며 {withEuroRo(stemYangEumLabel(result.dayMasterStem))} 봅니다.
                 </p>
               </div>
 
-              {/* 한눈에 보는 핵심 키워드 & 총평 */}
-              <div className="rounded-2xl border-2 border-accent/40 bg-gradient-to-br from-accent/10 to-primary/5 p-5">
-                <p className="mb-3 flex items-center gap-2 text-base font-bold text-accent">
-                  <Sparkles className="size-4" /> 한눈에 보는 내 사주 핵심 키워드 3가지 &amp; 총평
-                </p>
-                <div className="mb-4 flex flex-wrap gap-2">
-                  {coreKeywords.map((kw, i) => (
-                    <span key={i} className="break-keep rounded-full border border-accent/40 bg-accent/10 px-4 py-1.5 text-base font-bold text-accent">{kw}</span>
-                  ))}
-                </div>
-                <p className="break-keep text-base leading-relaxed text-foreground/90">
-                  {values.name}님의 사주는 {result.dominant.label} 기운이 주축이며 {result.weakest.label} 기운이 부족한 형태입니다. 일간 {result.dayMasterStemKr}의 본질인 &ldquo;{report.find(s => s.step === 1)?.episodes[3]?.text.split('"')[1] ?? ''}&rdquo;이 핵심 엔진이고 부족한 {result.weakest.label} 기운을 채우는 것이 개운의 방향입니다. 8개 챕터에 걸쳐 이 궤도를 단계별로 풀어드립니다.
-                </p>
-              </div>
-
-              {/* 오행 분석 */}
-              <div>
-                <h3 className="break-keep mb-4 flex items-center gap-2 font-serif text-lg font-semibold">
-                  <Waves className="size-5 text-primary" /> 오행 분석
-                </h3>
-                <div className="mb-6 rounded-2xl border border-border bg-secondary/20 p-5">
+          <h4 className="mt-10 mb-4 font-serif text-base font-semibold text-primary">오행 구조</h4>
+                <div className="mb-6 w-full min-w-0 rounded-2xl border border-border bg-secondary/20 p-5">
                   <p className="mb-4 text-center text-xs font-semibold text-muted-foreground/70">오행 분포 (도넛 차트)</p>
                   <DonutChart counts={result.elementCounts} />
                 </div>
-                <div className="mb-6 space-y-2">
+                <div className="mb-6 w-full min-w-0 space-y-2">
                   <p className="mb-2 text-center text-xs font-semibold text-muted-foreground/70">오행 강약 (바 그래프)</p>
                   {(Object.keys(result.elementCounts) as ElementKey[]).map((key) => {
                     const count = result.elementCounts[key]
@@ -628,65 +671,202 @@ export function SajuResultView({
                     const info = ELEMENTS[key]
                     const pct = maxCount > 0 ? (count / maxCount) * 100 : 0
                     return (
-                      <div key={key} className="flex items-center gap-2 sm:gap-3">
+                      <div key={key} className="flex min-w-0 items-center gap-2 sm:gap-3">
                         <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg border ${style.border} ${style.bg} font-serif text-sm font-bold ${style.text}`}>{ELEMENT_ICONS[key]}</span>
-                        <span className={`w-10 text-xs font-medium sm:w-12 sm:text-sm ${style.text}`}>{info.kr} {info.label}</span>
-                        <div className="h-6 flex-1 overflow-hidden rounded-full bg-secondary/40">
+                        <span className={`w-10 shrink-0 text-xs font-medium sm:w-12 sm:text-sm ${style.text}`}>{info.kr}</span>
+                        <div className="h-6 min-w-0 flex-1 overflow-hidden rounded-full bg-secondary/40">
                           <div className={`h-full rounded-full ${style.bar} transition-all`} style={{ width: `${pct}%` }} />
                         </div>
-                        <span className="w-6 text-right text-sm font-semibold">{count}</span>
+                        <span className="w-6 shrink-0 text-right text-sm font-semibold">{count}</span>
                       </div>
                     )
                   })}
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="rounded-2xl border border-border bg-secondary/20 p-5">
+                <div className="grid w-full min-w-0 gap-4 md:grid-cols-2">
+                  <div className="min-w-0 rounded-2xl border border-border bg-secondary/20 p-5">
                     <p className="mb-3 text-center text-xs font-semibold text-muted-foreground/70">오행 상생상극 (나의 일간 중심)</p>
                     <PentagonDiagram dayMaster={result.dayMaster.key} />
                   </div>
-                  <div className="rounded-2xl border border-border bg-secondary/20 p-5">
+                  <div className="min-w-0 rounded-2xl border border-border bg-secondary/20 p-5">
                     <p className="mb-3 text-center text-xs font-semibold text-muted-foreground/70">신강/신약 지수</p>
                     <StrengthIndex index={strengthIndex} />
-                    <p className="break-keep mt-4 text-center text-sm leading-relaxed text-muted-foreground">
-                      일간 {result.dayMasterStemKr}의 기운 비율이 {(dmRatio * 100).toFixed(0)}%로 {STRENGTH_LABELS[strengthIndex]} 구간에 해당합니다.
+                    <p className="saju-report-prose mt-4 text-left text-sm leading-relaxed text-muted-foreground">
+                      태어난 날의 기준이 전체에서 차지하는 비율은 {(dmRatio * 100).toFixed(0)}%입니다. 혼자 밀어붙이는 힘과 맞춰 가는 힘을 한꺼번에 최대로 쓰지 않는 편이 맞습니다.
                     </p>
                   </div>
                 </div>
-              </div>
 
-              {/* 심층 리포트 섹션들 */}
-              {tabSections.saju.map((step) => (
-                <DeepReportSection key={step} section={report.find(s => s.step === step)!} />
-              ))}
+            <h4 className="mt-10 mb-4 font-serif text-base font-semibold text-primary">성격과 행동 패턴</h4>
+            <DeepReportSection section={findSection(1)} />
+            <DeepReportSection section={findSection(2)} />
+            <DeepReportSection section={findSection(6)} />
+            <ChapterGuideNext
+              currentId="mercury"
+              closing={guides.self.closing}
+              label="재물·자산 이어서 보기"
+              onClick={() => revealNextChapter(0)}
+            />
+          </ReportChapter>
 
-              <NextStepButton label="다음: 대운 · 연운 · 월운 보러 가기" onClick={() => scrollToTab('un')} />
-            </div>
+          {openCount >= 2 && (
+          <ReportChapter
+            id="wealth"
+            n={2}
+            title="재물·자산 흐름"
+            guide={<ChapterGuideIntro guardianId="mars" line={guides.wealth.intro} expression="happy" />}
+          >
+            <DeepReportSection section={findSection(3)} />
+            <ChapterGuideNext
+              currentId="mars"
+              closing={guides.wealth.closing}
+              label="연애·인연 이어서 보기"
+              onClick={() => revealNextChapter(1)}
+            />
+          </ReportChapter>
           )}
-        </div>
 
-        {/* TAB 2: 대운 / 연운 / 월운 */}
-        <div ref={unTabRef} className="scroll-mt-20">
-          {activeTab === 'un' && (
-            <div className="space-y-8">
+          {openCount >= 3 && (
+          <ReportChapter
+            id="love"
+            n={3}
+            title="연애·이성·인연"
+            guide={<ChapterGuideIntro guardianId="venus" line={guides.love.intro} expression="smile" />}
+          >
+            <DeepReportSection section={findSection(5)} />
+            <SpouseAtmospherePreview result={result} gender={values.gender} />
+            <ChapterGuideNext
+              currentId="venus"
+              closing={guides.love.closing}
+              label="커리어·직업 이어서 보기"
+              onClick={() => revealNextChapter(2)}
+            />
+          </ReportChapter>
+          )}
+
+          {openCount >= 4 && (
+          <ReportChapter
+            id="career"
+            n={4}
+            title="커리어·직업·성공"
+            guide={<ChapterGuideIntro guardianId="earth" line={guides.career.intro} expression="idle" />}
+          >
+            <DeepReportSection section={findSection(4)} />
+            <ChapterGuideNext
+              currentId="earth"
+              closing={guides.career.closing}
+              label="직장·사회 이어서 보기"
+              onClick={() => revealNextChapter(3)}
+            />
+          </ReportChapter>
+          )}
+
+          {openCount >= 5 && (
+          <ReportChapter
+            id="work"
+            n={5}
+            title="직장·사회생활"
+            guide={<ChapterGuideIntro guardianId="mercury" line={guides.work.intro} expression="idle" />}
+          >
+            <p className="saju-report-prose mb-4 break-keep text-base leading-relaxed text-muted-foreground">
+              커리어가 어떤 일을 하느냐라면 직장은 그 일을 누구와 어떤 규칙 안에서 하느냐입니다. 아래는 조직 안의 모습과 사람 사이의 거리를 생활의 언어로 풀어 드립니다.
+            </p>
+            <DeepReportSection section={findSection(10)} />
+            <div className="grid w-full min-w-0 gap-3 sm:grid-cols-2">
+              {result.pillars.map((p) => (
+                <div key={`rel-${p.key}`} className="min-w-0 rounded-xl border border-border bg-secondary/20 p-4">
+                  <p className="text-sm text-muted-foreground">{palaceScene(p.key)}</p>
+                  <p className="saju-report-prose mt-1 text-base">{godPlain(p.shiShenGan)}</p>
+                </div>
+              ))}
+            </div>
+            <DeepReportSection section={findSection(9)} />
+
+            <h4 className="mt-10 mb-2 flex items-center gap-2 font-serif text-lg font-semibold">
+              <Sparkles className="size-5 text-primary" /> 사람이 모이거나 부딪히기 쉬운 리듬
+            </h4>
+            <p className="break-keep mb-4 text-base text-muted-foreground">
+              원국 안에 있는 만남과 긴장의 리듬은 직장과 가까운 관계에서 반복되기 쉬운 거리입니다.
+            </p>
+
+            <div className="space-y-4">
+              {INTERACTION_TABS.map((tab) => {
+                const items = interactionsByType[tab.key]
+                if (!items?.length) return null
+                return (
+                  <div key={tab.key} className="rounded-2xl border border-border bg-secondary/30 p-5">
+                    <p className="mb-3 break-keep text-base font-semibold text-foreground">{tab.label}</p>
+                    <ul className="space-y-3">
+                      {items.map((item, i) => (
+                        <li key={i} className="flex min-w-0 items-start gap-3 rounded-xl border border-border/50 bg-background/40 p-3">
+                          <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-bold text-primary">{i + 1}</span>
+                          <div className="min-w-0 flex-1">
+                            <p className="saju-report-prose text-base font-medium text-foreground">{displaySajuProse(item.desc)}</p>
+                            <p className="break-keep mt-2 text-base leading-relaxed text-muted-foreground/80">
+                              {getInteractionInterpretation(item.type)}
+                            </p>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )
+              })}
+              {result.interactions.length === 0 && (
+                <p className="break-keep rounded-2xl border border-border bg-secondary/30 px-5 py-6 text-left text-base text-muted-foreground">특별히 거칠거나 맞물리는 리듬이 뚜렷하지 않습니다.</p>
+              )}
+            </div>
+
+            <ChapterGuideNext
+              currentId="mercury"
+              closing={guides.work.closing}
+              label="건강·생활 이어서 보기"
+              onClick={() => revealNextChapter(4)}
+            />
+          </ReportChapter>
+          )}
+
+          {openCount >= 6 && (
+          <ReportChapter
+            id="health"
+            n={6}
+            title="건강·생활"
+            guide={<ChapterGuideIntro guardianId="venus" line={guides.health.intro} expression="sleepy" />}
+          >
+            <DeepReportSection section={findSection(7)} />
+            <ChapterGuideNext
+              currentId="venus"
+              closing={guides.health.closing}
+              label="대운·세운 이어서 보기"
+              onClick={() => revealNextChapter(5)}
+            />
+          </ReportChapter>
+          )}
+
+          {openCount >= 7 && (
+          <ReportChapter
+            id="daeun-seun"
+            n={7}
+            title="대운·세운·시기별 흐름"
+            guide={<ChapterGuideIntro guardianId="mars" line={guides.luck.intro} expression="think" />}
+          >
+            <div className="w-full min-w-0 space-y-8">
               <div>
-                <h3 className="break-keep mb-4 flex items-center gap-2 font-serif text-lg font-semibold">
-                  <Anchor className="size-5 text-primary" /> 대운 — 10년 주기 운의 흐름
-                </h3>
+                <h4 className="break-keep mb-4 flex items-center gap-2 font-serif text-lg font-semibold">
+                  <Anchor className="size-5 text-primary" /> 10년 단위의 인생 무대
+                </h4>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                  {result.daYun.slice(result.currentDaYunIndex).map((dy) => {
+                  {result.daYun.map((dy) => {
                     const isCurrent = dy.index === result.currentDaYunIndex
+                    const isPast = dy.index < result.currentDaYunIndex
                     return (
-                      <div key={dy.index} className={`relative rounded-xl border-2 p-3 text-center transition-all ${isCurrent ? 'border-blue-400 bg-blue-500/15 shadow-[0_0_15px_-2px_var(--primary)]' : 'border-blue-400/30 bg-blue-500/5'}`}>
+                      <div key={dy.index} className={`relative rounded-xl border-2 p-3 text-center transition-all ${isCurrent ? 'border-blue-400 bg-blue-500/15 shadow-[0_0_15px_-2px_var(--primary)]' : isPast ? 'border-border bg-secondary/20' : 'border-blue-400/30 bg-blue-500/5'}`}>
                         {isCurrent && (
-                          <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-blue-500 px-2 py-0.5 text-[0.6rem] font-bold text-white whitespace-nowrap">현재 대운</span>
+                          <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-blue-500 px-2 py-0.5 text-[0.6rem] font-bold text-white whitespace-nowrap">현재</span>
                         )}
-                        <p className="text-sm font-bold text-blue-400">대운</p>
+                        <p className="text-sm font-bold text-blue-400">{isPast ? '지나온 무대' : isCurrent ? '지금 무대' : '앞선 무대'}</p>
                         <p className={`text-sm font-medium ${isCurrent ? 'text-blue-400' : 'text-muted-foreground'}`}>{dy.startAge}~{dy.endAge}세</p>
                         <p className="text-sm text-muted-foreground/70">{dy.startYear}~{dy.endYear}</p>
-                        <p className="mt-2 font-serif text-2xl font-bold">
-                          <span className={ELEMENT_STYLES[dy.ganElement.key].text}>{dy.gan}</span>
-                          <span className={ELEMENT_STYLES[dy.zhiElement.key].text}>{dy.zhi}</span>
-                        </p>
+                        <p className="mt-2 font-serif text-lg font-bold">{dy.stemKr}{dy.branchKr}</p>
                       </div>
                     )
                   })}
@@ -696,16 +876,16 @@ export function SajuResultView({
               {currentDaYun && (
                 <div>
                   <h3 className="break-keep mb-4 font-serif text-lg font-semibold">
-                    현재 대운의 연운 — {currentDaYun.startYear}~{currentDaYun.endYear}년
+                    지금 무대의 해별 리듬 — {currentDaYun.startYear}~{currentDaYun.endYear}년
                   </h3>
-                  <p className="break-keep mb-3 text-sm text-amber-400/80">연운은 1년 단위의 기운 흐름으로, 대운의 큰 방향 안에서 해마다 바뀌는 세부 기운을 보여줍니다.</p>
+                  <p className="break-keep mb-3 text-sm text-amber-400/80">해마다 바뀌는 세부 리듬입니다. 아래 숫자는 참고이고 풀이는 그다음 분석에서 생활의 언어로 이어집니다.</p>
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-10">
                     {currentDaYun.liuNian.map((ln, i) => {
                       const isCurrent = i === result.currentLiuNianIndex
                       return (
                         <div key={ln.year} className={`rounded-lg border-2 p-2 text-center ${isCurrent ? 'border-amber-400 bg-amber-500/15' : 'border-amber-400/20 bg-amber-500/5'}`}>
                           <p className="text-sm font-semibold text-amber-400">{ln.year}</p>
-                          <p className={`font-serif text-lg font-bold ${isCurrent ? 'text-amber-400' : ''}`}>{ln.ganZhi}</p>
+                          <p className={`font-serif text-lg font-bold ${isCurrent ? 'text-amber-400' : ''}`}>{displayGanZhi(ln.ganZhi)}</p>
                           <p className="text-[0.6rem] text-muted-foreground/70">{ln.age}세</p>
                         </div>
                       )
@@ -717,16 +897,14 @@ export function SajuResultView({
               {currentLiuNian && result.currentLiuYue.length > 0 && (
                 <div>
                   <h3 className="break-keep mb-4 font-serif text-lg font-semibold">
-                    금년 월운 — {currentLiuNian.year}년 월별 운세
+                    올해의 달별 짧은 리듬 — {currentLiuNian.year}년
                   </h3>
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
                     {result.currentLiuYue.map((lm, i) => {
-                      const gan = lm.ganZhi[0]
-                      const zhi = lm.ganZhi[1]
                       return (
                         <div key={i} className="rounded-lg border border-border bg-secondary/30 p-2 text-center">
-                          <p className="text-xs text-muted-foreground">{lm.month}</p>
-                          <p className="font-serif text-lg font-bold">{gan}{zhi}</p>
+                          <p className="text-xs text-muted-foreground">{lm.month}월</p>
+                          <p className="font-serif text-lg font-bold">{displayGanZhi(lm.ganZhi)}</p>
                         </div>
                       )
                     })}
@@ -734,129 +912,74 @@ export function SajuResultView({
                 </div>
               )}
 
-              {tabSections.un.map((step) => (
-                <DeepReportSection key={step} section={report.find(s => s.step === step)!} />
-              ))}
+              <DeepReportSection section={findSection(8)} />
 
               <p className="break-keep text-sm text-muted-foreground/70">※ 대운수는 생년월시와 성별에 따라 계산된 운의 시작 시점을 기준으로 합니다.</p>
-
-              <NextStepButton label="다음: 합 · 충 (신살) 풀이 보러 가기" onClick={() => scrollToTab('interactions')} />
             </div>
+            <ChapterGuideNext
+              currentId="mars"
+              closing={guides.luck.closing}
+              label="종합 해석 이어서 보기"
+              onClick={() => revealNextChapter(6)}
+            />
+          </ReportChapter>
           )}
-        </div>
 
-        {/* TAB 3: 합 · 충 (신살) 풀이 */}
-        <div ref={interactionsTabRef} className="scroll-mt-20">
-          {activeTab === 'interactions' && (
-            <div className="space-y-6">
-              <div>
-                <h3 className="break-keep mb-2 flex items-center gap-2 font-serif text-lg font-semibold">
-                  <Sparkles className="size-5 text-primary" /> 합과 충 상세 풀이
-                </h3>
-                <p className="break-keep mb-4 text-base text-muted-foreground">
-                  사주 내에 존재하는 천간합 지지합 충 형 해 원진 귀문관 등의 관계와 그 영향을 확인합니다.
-                </p>
-
-                <div className="mb-6 flex flex-wrap gap-2">
-                  {INTERACTION_TABS.map((tab) => {
-                    const count = interactionsByType[tab.key]?.length ?? 0
-                    return (
-                      <button key={tab.key} type="button" onClick={() => setActiveInteraction(tab.key)} aria-pressed={activeInteraction === tab.key}
-                        className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-all ${activeInteraction === tab.key ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-secondary/30 text-muted-foreground hover:text-foreground'}`}>
-                        {tab.label}{count > 0 && <span className="ml-1.5 rounded-full bg-primary/20 px-1.5 text-[0.6rem]">{count}</span>}
-                      </button>
-                    )
-                  })}
-                </div>
-
-                <div className="rounded-2xl border border-border bg-secondary/30 p-5">
-                  {interactionsByType[activeInteraction] && interactionsByType[activeInteraction].length > 0 ? (
-                    <ul className="space-y-3">
-                      {interactionsByType[activeInteraction].map((item, i) => (
-                        <li key={i} className="flex items-start gap-3 rounded-xl border border-border/50 bg-background/40 p-3">
-                          <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-bold text-primary">{i + 1}</span>
-                          <div>
-                            <p className="break-keep text-base font-medium text-foreground">{item.desc}</p>
-                            <p className="break-keep mt-1 text-sm text-muted-foreground">관련 주: {item.pillars.join(', ')}</p>
-                            <p className="break-keep mt-2 text-base leading-relaxed text-muted-foreground/80">
-                              {getInteractionInterpretation(item.type)}
-                            </p>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="break-keep py-6 text-center text-base text-muted-foreground">해당하는 {activeInteraction} 관계가 사주 내에 존재하지 않습니다.</p>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <h4 className="break-keep mb-3 font-serif text-base font-semibold">전체 신살 요약</h4>
-                <div className="flex flex-wrap gap-2">
-                  {result.interactions.length > 0 ? (
-                    result.interactions.map((item, i) => (
-                      <span key={i} className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/30 px-3 py-1 text-sm">
-                        <span className="font-medium text-primary">{item.type}</span>
-                        <span className="text-muted-foreground">{item.pillars.join('-')}</span>
-                      </span>
-                    ))
-                  ) : (
-                    <span className="break-keep text-base text-muted-foreground">특이한 신살 관계가 감지되지 않았습니다.</span>
-                  )}
-                </div>
-              </div>
-
-              {tabSections.interactions.map((step) => (
-                <DeepReportSection key={step} section={report.find(s => s.step === step)!} />
-              ))}
-
-              {/* 최종 CTA — only when all tabs visited */}
-              {allTabsVisited ? (
-                <>
-                  <div className="mt-8 rounded-2xl border-2 border-green-500/40 bg-gradient-to-br from-green-500/5 via-emerald-500/5 to-transparent p-5 text-center">
-                    <CheckCircle2 className="mx-auto mb-2 size-8 text-green-500" />
-                    <p className="mb-1 text-base font-bold text-green-500">모든 풀이를 완료하셨습니다</p>
-                    <p className="break-keep mb-4 text-sm text-muted-foreground">이제 리포트를 저장하거나 공유할 수 있습니다.</p>
-                  </div>
-
-              {/* 삭제: 최하단 중복 대운 섹션 제거됨 */}
+          {openCount >= 8 && (
+          <ReportChapter
+            id="summary"
+            n={8}
+            title="종합 해석"
+            guide={<ChapterGuideIntro guardianId="mercury" line={guides.summary.intro} expression="smile" />}
+          >
+            <div className="w-full min-w-0 space-y-6">
+              <p className="saju-report-prose break-keep text-base leading-relaxed text-muted-foreground">
+                앞에서 읽은 성향과 재물, 연애, 커리어, 건강, 대운을 한 흐름으로 잇습니다. 아래는 생활에서 바로 쓸 수 있는 종합 방향입니다.
+              </p>
 
                   {integratedSolution && (
-                    <div className="mt-10 rounded-3xl border-2 border-green-500/40 bg-gradient-to-br from-green-500/5 via-emerald-500/5 to-transparent p-6 sm:p-8">
-                      <div className="mb-4 flex items-center gap-3 border-b border-green-500/20 pb-4">
+                    <div className="mt-10 w-full min-w-0 rounded-3xl border-2 border-green-500/40 bg-gradient-to-br from-green-500/5 via-emerald-500/5 to-transparent p-5 sm:p-8">
+                      <div className="mb-4 flex min-w-0 items-center gap-3 border-b border-green-500/20 pb-4">
                         <CheckCircle2 className="size-6 shrink-0 text-green-500" />
-                        <div className="flex-1">
+                        <div className="min-w-0 flex-1">
                           <h4 className="break-keep font-serif text-lg font-bold text-green-500">{integratedSolution.title}</h4>
-                          <p className="break-keep text-sm text-muted-foreground">명리적 근거가 명시된 생활밀착형 처방</p>
+                          <p className="break-keep text-sm text-muted-foreground">생활에서 바로 쓸 수 있는 방향</p>
                         </div>
                       </div>
                       <div className="space-y-3">
                         {integratedSolution.items.map((item, i) => (
-                          <div key={i} className="rounded-xl border border-green-500/20 bg-background/40 p-4">
+                          <div key={i} className="w-full min-w-0 rounded-xl border border-green-500/20 bg-background/40 p-4">
                             <p className="mb-1 text-base font-semibold text-foreground">{item.category} — {item.action}</p>
-                            <p className="break-keep text-base leading-relaxed text-muted-foreground">{cleanText(item.reason)}</p>
+                            <p className="saju-report-prose break-keep text-base leading-relaxed text-muted-foreground">{cleanText(item.reason)}</p>
                           </div>
                         ))}
                       </div>
-                      <p className="break-keep mt-4 border-t border-green-500/20 pt-4 text-base italic leading-relaxed text-muted-foreground/80">{cleanText(integratedSolution.closing)}</p>
+                      <p className="saju-report-prose break-keep mt-4 border-t border-green-500/20 pt-4 text-base italic leading-relaxed text-muted-foreground/80">{cleanText(integratedSolution.closing)}</p>
                     </div>
                   )}
 
-                  <FinalCTAButtons onDownload={handleDownload} onShare={handleShare} onReset={onReset} />
-                </>
-              ) : (
-                <div className="mt-8 rounded-2xl border border-primary/30 bg-primary/5 p-5 text-center">
-                  <p className="break-keep text-base text-muted-foreground">모든 탭의 풀이를 순서대로 열람하시면 최종 종합 솔루션과 다운로드가 활성화됩니다.</p>
-                </div>
-              )}
+              <div className="rounded-2xl border-2 border-green-500/40 bg-gradient-to-br from-green-500/5 via-emerald-500/5 to-transparent p-5 text-left">
+                <CheckCircle2 className="mb-2 size-8 text-green-500" />
+                <p className="mb-1 text-base font-bold text-green-500">모든 풀이를 완료하셨습니다</p>
+                <p className="break-keep text-sm text-muted-foreground">PDF로 기기에 보관하거나 마이페이지에 저장해 다시 볼 수 있어요.</p>
+              </div>
+
+                  <ResultSaveActions
+                    values={values}
+                    result={result}
+                    additional={additional}
+                    onDownload={handleDownload}
+                    onShare={handleShare}
+                    onReset={onReset}
+                  />
             </div>
+          </ReportChapter>
           )}
         </div>
       </div>
 
       {/* PDF 인쇄 전용 전체 보고서 */}
-      <div className="hidden print:block">
+      <div className="print-only hidden print:block">
         <PrintReport values={values} result={result} additional={additional} report={report} qaSection={qaSection} integratedSolution={integratedSolution} hook={hook} />
       </div>
     </section>
@@ -880,11 +1003,16 @@ function PrintReport({
   hook: string
 }) {
   return (
-    <div className="px-8 py-10 text-black">
+    <div className="px-8 py-10 text-white">
       <h1 className="mb-2 text-2xl font-bold">{values.name}님의 명리 운명 리포트</h1>
       <p className="mb-4 text-base italic text-gray-700">&ldquo;{hook}&rdquo;</p>
+      <p className="mb-2 text-sm text-gray-600">
+        출생일 {values.calendar === 'solar' ? '양력' : '음력'} {values.year}년 {values.month}월 {values.day}일 · {values.gender === 'male' ? '남성' : '여성'} · {values.region}
+      </p>
       <p className="mb-6 text-sm text-gray-600">
-        {values.calendar === 'solar' ? '양력' : '음력'} {values.year}년 {values.month}월 {values.day}일{values.hour >= 0 ? ` ${values.hour}:00` : ''} · {values.gender === 'male' ? '남성' : '여성'} · {values.region}
+        {values.hour >= 0
+          ? `출생시간 ${formatClockTime(values.hour, values.minute ?? 0)} · 시간대 ${shiChenLabel(values.hour, values.minute ?? 0)}`
+          : '출생시간 모름'}
       </p>
 
       <div className="mb-6 border border-gray-300 p-4">
@@ -972,15 +1100,15 @@ function PrintReport({
 
 function getInteractionInterpretation(type: string): string {
   const interpretations: Record<string, string> = {
-    '천간합': '천간합은 두 기운이 융합하여 새로운 성질을 만들어내는 관계입니다. 해당 주에서 합이 일어나면 그 기운의 특성이 강화되거나 변화합니다. 합은 끌림과 융합의 기운으로 인연을 만들고 기운을 합쳐 새 결과를 내는 시기입니다. 그러나 합이 너무 많으면 자기 본질이 흐려지고 타인에게 휘말릴 수 있습니다. 합이 들어온 대운·연운에서는 새 인연이나 새 기회가 들어오지만 내 것을 지키는 감각도 잃지 않아야 합니다.',
-    '천간충': '천간충은 서로 반대되는 기운이 충돌하는 관계입니다. 변화와 갈등을 의미하지만 동시에 정체된 상황을 타개하는 계기가 되기도 합니다. 충은 부딪힘의 기운으로 정체를 깨뜨리지만 동시에 관계나 계약을 깰 수도 있습니다. 충이 오는 시기에는 큰 결정을 서두르지 말고 충돌을 변화의 에너지로 쓰되 파괴의 에너지로 쓰지 않도록 주의해야 합니다.',
-    '지지육합': '지지육합은 두 지지가 결합하여 새로운 오행을 형성하는 관계입니다. 조화와 협력 인연의 결합을 상징합니다. 지지육합은 깊은 인연의 기운으로 사람과 사람 사람과 일이 깊이 얽히는 시기입니다. 이 시기에 맺은 인연은 오래가며 합이 된 오행의 방향으로 일이 열립니다.',
-    '지지삼합': '지지삼합은 세 지지가 모여 강력한 국을 형성하는 관계입니다. 해당 오행의 기운이 매우 강해지며 큰 변화나 성취의 기운을 뜻합니다. 삼합은 국을 이루는 강력한 기운으로 큰 조직 큰 프로젝트 큰 인연이 들어오는 시기입니다. 이 시기에 시작한 일은 큰 결실로 이어질 확률이 높습니다.',
-    '지지충': '지지충은 두 지지가 정면으로 충돌하는 관계입니다. 역동적 변화 이동 갈등을 의미하며 주의가 필요한 시기일 수 있습니다. 지지충은 이동과 변동의 기운으로 이사 이직 이별 이동이 잦은 시기입니다. 충이 일지에 오면 부부 위기 연지에 오면 부모와의 변동 시지에 오면 자녀나 말년의 변동을 암시합니다. 충이 오는 해에는 큰 이동을 의도적으로 좋은 방향으로 쓰면 충의 부작용을 줄일 수 있습니다.',
-    '지지형': '지지형은 지지 간의 형벌 관계로 내적 갈등이나 스트레스 법적 문제 등에 유의해야 함을 뜻합니다. 형은 내적 꼬임의 기운으로 일이 꼬이고 마음이 꼬이는 시기입니다. 이 시기에는 강제로 풀려 하지 말고 시간을 두고 푸는 것이 상책입니다. 법적 문서 계약은 이 시기에 특히 꼼꼼히 검토해야 합니다.',
-    '지지해': '지지해는 서로 해치는 관계로 인간관계의 마찰이나 예상치 못한 방해에 유의해야 합니다. 해는 못 보는 곳에서의 방해로 뒤에서 오는 질투 중상 예상치 못한 손해를 암시합니다. 이 시기에는 남의 일에 깊이 관여하지 말고 특히 돈을 빌려주거나 보증을 서는 일을 피해야 합니다.',
-    '원진': '원진은 깊은 원한이나 갈등의 기운입니다. 해당 주의 기운이 충돌할 때 특히 주의가 필요합니다. 원진은 반복되는 억울함의 기운으로 특정 인간관계에서 반복적으로 손해나 억울함을 겪을 수 있습니다. 원진의 지지에 해당하는 띠나 기운을 가진 사람과의 깊은 거래는 서두르지 마십시오.',
-    '귀문관': '귀문관은 예민한 직관과 신비로운 기운을 뜻합니다. 종교나 영성 심리 분야에 소질이 있을 수 있습니다. 귀문관은 영감과 예민함의 기운으로 직관이 날카로워지고 예술 심리 영성 분야에서 빛을 발할 수 있습니다. 그러나 예민함이 지나치면 우울이나 불안으로 발현할 수 있으니 감정의 중심을 잡는 연습이 필요합니다.',
+    '천간합': '판단의 결이 맞물리는 리듬입니다. 사람이 모이고 일이 연결되기 쉽습니다. 잘 쓰면 소개와 협업이 기회가 됩니다. 과하면 내 기준이 흐려져 사람 때문에 결정을 미룰 수 있습니다. 중요한 약속은 혼자 한 번 더 점검하면 관계가 짐이 되지 않습니다.',
+    '천간충': '판단의 속도가 부딪히는 리듬입니다. 정체된 상황을 깨는 힘이 있지만 서두르면 관계와 계약이 거칠어질 수 있습니다. 큰 결정은 하루를 미루고 조건을 적으면 변화가 파괴가 되지 않습니다.',
+    '지지육합': '생활의 리듬이 깊게 맞물리는 관계입니다. 사람과 일이 오래 얽히기 쉽습니다. 잘 쓰면 정이 쌓입니다. 과하면 거절이 어려워집니다. 함께하는 힘을 쓰되 선은 말로 남기는 편이 맞습니다.',
+    '지지삼합': '여러 힘이 한 방향으로 모이는 리듬입니다. 큰 프로젝트나 큰 인연의 주제가 오를 수 있습니다. 반드시 큰 성공이 확정된다는 뜻은 아닙니다. 판이 커질 때 내 역할의 범위를 먼저 정하면 소모가 줄어듭니다.',
+    '지지충': '생활의 속도가 정면으로 부딪히는 리듬입니다. 이사, 이직, 관계의 재조정처럼 움직임이 잦아질 수 있습니다. 이동이 반드시 이별이라는 뜻은 아닙니다. 그 해에는 거리를 조금 두고 일정을 나누는 것이 나를 지키는 방법입니다.',
+    '지지형': '겉으로는 맞춰 가는 듯해도 속으로 긴장이 쌓이기 쉬운 리듬입니다. 작은 절차가 반복해서 꼬이거나 몸이 먼저 지칠 수 있습니다. 강제로 풀려 하지 말고 잠을 지키며 속도를 낮추는 편이 도움이 됩니다.',
+    '지지해': '보이지 않는 곳에서 일이 어긋나기 쉬운 리듬입니다. 남의 일에 깊이 들어가거나 돈을 급히 빌려주면 피로가 커질 수 있습니다. 이 시기에는 내 일정과 내 숫자만 먼저 지키는 것이 현실적인 대응입니다.',
+    '원진': '같은 관계에서 억울함이 반복되기 쉬운 리듬입니다. 특정 사람과 깊은 거래나 감정의 결투를 서두르지 않는 편이 나를 지킵니다. 패턴을 보면 거리를 조절할 수 있습니다.',
+    '귀문관': '직관이 날카로워지는 리듬입니다. 예술 심리 상담처럼 마음을 다루는 일에서 힘이 날 수 있습니다. 예민함이 과하면 불안으로 번질 수 있으니 수면과 혼자만의 시간을 일정에 넣는 편이 맞습니다.',
   }
-  return interpretations[type] || '사주 내 해당 관계가 미치는 영향을 참고하시기 바랍니다.'
+  return interpretations[type] || '이 리듬은 잘못이 아니라 반복되기 쉬운 거리입니다. 잘 쓰는 장면과 조심할 장면을 나누면 대응이 달라집니다.'
 }

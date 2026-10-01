@@ -22,11 +22,26 @@ export function PostPayStart({ onStart }: { onStart: () => void }) {
         </motion.div>
 
         <h2 className="mb-3 text-2xl font-bold sm:text-3xl">결제가 완료되었어요!</h2>
-        <p className="mx-auto mb-8 max-w-md break-keep text-base leading-relaxed text-muted-foreground">
-          이제 본격적인 정밀 분석을 시작할까요?<br />
-          7가지 성향 질문과 시차 보정을 거치면<br />
-          당신만의 원고지 분량 심층 보고서가 완성됩니다.
-        </p>
+        <div className="mx-auto mb-6 max-w-md space-y-2 text-base leading-[1.85] text-muted-foreground">
+          <p className="break-keep">이제 본격적인 정밀 분석을 시작합니다.</p>
+          <p className="break-keep">먼저 7가지 질문에 답해주세요.</p>
+          <p className="break-keep">답변을 사주 분석과 함께 살펴보면 당신에게 더 잘 맞는 심층 보고서를 만들 수 있습니다.</p>
+        </div>
+
+        <div className="mb-8 rounded-2xl border border-primary/25 bg-primary/5 px-4 py-6 text-left sm:px-6 sm:py-7">
+          <p className="text-lg font-bold leading-snug text-primary sm:text-xl">7가지 질문을 시작하기 전에</p>
+          <div className="mt-4 space-y-4 text-base leading-[1.85] text-muted-foreground">
+            <p className="break-keep">운시엘은 생년월일만 보고 사주를 해석하지 않습니다.</p>
+            <p className="break-keep">사주에서 보이는 성향이 실제 나의 모습과 어떻게 맞아떨어지는지도 함께 살펴봅니다.</p>
+            <p className="break-keep">
+              그래서 사람들과 어울리는 방식, 생각하고 결정하는 방식, 스트레스를 풀고 회복하는 방식 등을 묻습니다.
+            </p>
+            <p className="break-keep">이 질문들은 성격을 테스트하기 위한 것이 아닙니다.</p>
+          </div>
+          <p className="mt-5 break-keep rounded-xl border border-primary/30 bg-primary/10 px-3 py-3.5 text-base font-semibold leading-[1.8] text-foreground sm:px-4 sm:text-lg">
+            사주에서 보이는 나와 실제 나를 함께 살펴보고 나에게 맞는 사주 해석을 찾기 위한 과정입니다.
+          </p>
+        </div>
 
         <button
           type="button"

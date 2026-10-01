@@ -1,20 +1,34 @@
 'use client'
 
+import { useLayoutEffect } from 'react'
+import { usePathname } from 'next/navigation'
 import { motion } from 'framer-motion'
+import { StarField } from './star-field'
+
+const COSMIC_SERVICE_PATHS = new Set([
+  '/free-tarot',
+  '/daily-fortune',
+  '/checkout',
+  '/newyear-2027',
+  '/compatibility',
+  '/subscription',
+])
+
+function isCosmicServicePath(pathname: string) {
+  if (COSMIC_SERVICE_PATHS.has(pathname)) return true
+  return pathname.startsWith('/theme/')
+}
 
 /**
- * CosmicBackground — shared animated deep-space backdrop for all detail pages.
- * Layered radial nebula glows that drift very slowly, plus the existing
- * StarField canvas for twinkling stars and drifting particles.
- * pointer-events-none, sits behind all content (z -10).
+ * CosmicBackground — shared animated deep-space backdrop.
+ * Reuses the homepage StarField (twinkling stars + drifting particles)
+ * plus the existing cyan/violet nebula glows. No new images.
  */
 export function CosmicBackground() {
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#030307]">
-      {/* Base deep-space gradient */}
+    <div aria-hidden="true" className="no-print pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#030307]">
       <div className="absolute inset-0 bg-gradient-to-b from-[#05060d] via-[#030307] to-[#06080f]" />
 
-      {/* Slowly drifting cyan nebula — top-left */}
       <motion.div
         className="absolute inset-0"
         style={{
@@ -25,7 +39,6 @@ export function CosmicBackground() {
         transition={{ duration: 24, repeat: Infinity, ease: 'easeInOut' }}
       />
 
-      {/* Slowly drifting violet nebula — bottom-right */}
       <motion.div
         className="absolute inset-0"
         style={{
@@ -36,7 +49,6 @@ export function CosmicBackground() {
         transition={{ duration: 28, repeat: Infinity, ease: 'easeInOut' }}
       />
 
-      {/* Subtle teal glow — center, very faint */}
       <motion.div
         className="absolute inset-0"
         style={{
@@ -47,8 +59,29 @@ export function CosmicBackground() {
         transition={{ duration: 20, repeat: Infinity, ease: 'easeInOut' }}
       />
 
-      {/* Top/bottom vignette for depth */}
-      <div className="absolute inset-0 bg-gradient-to-b from-[#030307]/40 via-transparent to-[#030307]" />
+      <StarField />
+
+      <div className="absolute inset-0 bg-gradient-to-b from-[#030307]/40 via-transparent to-[#030307]/75" />
+    </div>
+  )
+}
+
+/** 사이드바 11개 상세 페이지만 공통 우주 배경을 한 번 깔아 준다. */
+export function CosmicServiceBackdrop() {
+  const pathname = usePathname()
+  const active = isCosmicServicePath(pathname)
+
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('unciel-cosmic-page', active)
+    return () => {
+      document.documentElement.classList.remove('unciel-cosmic-page')
+    }
+  }, [active])
+
+  if (!active) return null
+  return (
+    <div className="no-print">
+      <CosmicBackground />
     </div>
   )
 }

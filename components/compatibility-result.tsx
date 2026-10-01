@@ -6,7 +6,7 @@ import type { SajuResult } from '@/lib/saju'
 import { ELEMENTS, type ElementKey } from '@/lib/saju'
 import { generateCompatibilityReport, type CompatibilitySection } from '@/lib/compatibility-report'
 import { cleanText } from '@/lib/text-utils'
-import { CosmicBackground } from './cosmic-background'
+import { printDocument } from '@/lib/print-document'
 
 const SCORE_COLORS = (score: number) =>
   score >= 80 ? 'text-emerald-400' : score >= 65 ? 'text-amber-400' : 'text-rose-400'
@@ -207,11 +207,10 @@ export function CompatibilityResultView({
   const [paid, setPaid] = useState(false)
   const report = useMemo(() => generateCompatibilityReport(personA, personB), [personA, personB])
 
-  const handleDownload = () => { window.print() }
+  const handleDownload = () => { printDocument() }
 
   return (
-    <main className="cosmic-bg">
-      <CosmicBackground />
+    <main className="cosmic-bg print-report">
       <section className="mx-auto max-w-4xl px-6 pb-28 pt-4 sm:px-8">
       <div className="cosmic-card cosmic-card-lg cosmic-anim p-6 sm:p-10">
         {/* Header */}

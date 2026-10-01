@@ -1,58 +1,81 @@
 'use client'
 
-import { motion } from 'framer-motion'
-import { Sparkles } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useEffect, useState } from 'react'
+import { CosmicGuardian, type CosmicGuardianId } from '@/components/cosmic-guardian'
+import { type GuideExpression, type LivingGuardianId } from '@/components/living-cosmic-guide'
 
-const MESSAGES = [
-  '명리 만세력을 정밀 판독하는 중...',
-  '10년 대운과 세운의 흐름을 계산하고 있어요...',
-  '오행의 균형을 분석하는 중...',
-  '용신을 찾아 개운법을 도출하고 있어요...',
-  '우주의 궤도를 당신의 사주에 매핑하는 중...',
-  '리포트를 마무리하고 있어요. 거의 다 됐어요...',
+const STAGES: { expression: GuideExpression; lines: string[] }[] = [
+  {
+    expression: 'idle',
+    lines: ['잠시만 기다려 주세요.', '지금 당신의 사주를 살펴보고 있어요.'],
+  },
+  {
+    expression: 'think',
+    lines: ['사주의 흐름을 하나씩 정리하고 있어요.'],
+  },
+  {
+    expression: 'smile',
+    lines: ['성향과 재물 그리고 인연까지 차근차근 읽고 있어요.'],
+  },
+  {
+    expression: 'surprise',
+    lines: ['거의 다 됐어요.'],
+  },
+  {
+    expression: 'happy',
+    lines: ['이야기를 다 모았어요.', '이제 당신의 기록을 확인해 보세요.'],
+  },
 ]
 
-export function LoadingScreen() {
-  const [msgIdx, setMsgIdx] = useState(0)
+export function LoadingScreen({
+  guardianId = 'mercury',
+}: {
+  guardianId?: LivingGuardianId
+}) {
+  const [stageIdx, setStageIdx] = useState(0)
+  const prefersReducedMotion = useReducedMotion()
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setMsgIdx((p) => (p + 1) % MESSAGES.length)
+    const interval = window.setInterval(() => {
+      setStageIdx((prev) => Math.min(prev + 1, STAGES.length - 1))
     }, 1500)
-    return () => clearInterval(interval)
+    return () => window.clearInterval(interval)
   }, [])
 
+  const stage = STAGES[stageIdx]
+  const guideId: CosmicGuardianId = guardianId === 'mercury' ? 'mercury' : 'earth'
+
   return (
-    <section id="loading-screen" className="relative mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center px-6 py-20">
-      <motion.div
-        animate={{ rotate: 360 }}
-        transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
-        className="mb-8 flex size-20 items-center justify-center rounded-full border-2 border-primary/30 border-t-primary"
-      >
-        <Sparkles className="size-8 text-primary" />
-      </motion.div>
+    <section
+      id="loading-screen"
+      className="relative mx-auto flex min-h-[70vh] max-w-lg flex-col items-center justify-center overflow-visible px-6 py-16 text-center"
+    >
+      <CosmicGuardian
+        id={guideId}
+        role="precision"
+        size="stage"
+        mobileSize="guide"
+        greet
+        spriteClassName="origin-center scale-[1.85]"
+      />
 
-      <motion.p
-        key={msgIdx}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        className="break-keep text-center text-lg font-medium text-foreground/80"
-      >
-        {MESSAGES[msgIdx]}
-      </motion.p>
-
-      <div className="mt-6 h-1.5 w-48 overflow-hidden rounded-full bg-border">
+      <AnimatePresence mode="wait">
         <motion.div
-          initial={{ x: '-100%' }}
-          animate={{ x: '100%' }}
-          transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
-          className="h-full w-1/2 rounded-full bg-primary"
-        />
-      </div>
-
-      <p className="mt-6 text-sm text-muted-foreground/60">잠시만 기다려주세요. 곧 완성됩니다.</p>
+          key={stageIdx}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
+          transition={{ duration: 0.45 }}
+          className="cosmic-reading-block mt-8 w-full"
+        >
+          {stage.lines.map((line) => (
+            <p key={line} className="cosmic-prose break-keep text-base leading-relaxed text-foreground/88 sm:text-lg">
+              {line}
+            </p>
+          ))}
+        </motion.div>
+      </AnimatePresence>
     </section>
   )
 }

@@ -110,7 +110,7 @@ export function Family({ report }: { report: ReportData }) {
       <SectionTitle
         chapter="CHAPTER 7"
         title="가족 관계 분석 — 부모·가족과의 심리적 거리감"
-        desc="연주(부모·조상 자리)와 일주(나 자신)의 오행 관계를 통해 본 부모와의 심리적 거리감, 정서적 지원 유무, 그리고 건강한 독립 타이밍을 분석합니다."
+        desc="연주(부모·조상 자리)와 일주(나 자신)의 오행 관계를 통해 본 부모와의 심리적 거리감, 정서적 지원 유무 그리고 건강한 독립 타이밍을 분석합니다."
       />
       <Card icon={<Home size={18} />} tone="warm">
         <p className="mb-4 text-sm text-ink-600 leading-relaxed">{f.parentDistance}</p>
