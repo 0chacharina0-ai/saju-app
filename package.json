@@ -6,7 +6,10 @@
     "dev": "next dev --webpack",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "check:report-quality": "npx tsx --tsconfig tsconfig.json scripts/check-report-quality.ts",
+    "check:city-offset": "npx tsx --tsconfig tsconfig.json scripts/check-city-offset.ts",
+    "check:saju-pillars": "npx tsx --tsconfig tsconfig.json scripts/check-saju-pillars.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

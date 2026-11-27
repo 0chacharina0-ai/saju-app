@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Calendar, Clock, User as User2, Venus, Mars, Sparkles, Coins, Briefcase, Heart, Activity, Brain, Lock, ChevronRight, Download, RotateCcw, BookOpen, Home } from 'lucide-react'
-import { calculateSaju, parseClockTime } from '@/lib/saju'
+import { calculateSaju, isZiHourBoundary, parseClockTime } from '@/lib/saju'
 import { BirthClockFields, BIRTH_CLOCK_ERROR } from '@/components/birth-clock-fields'
 import { generateThemeReport, type ThemeReport, type ThemeReportSection } from '@/lib/theme-report'
 import { buildWealthDeepPages, type ThemeDeepReport } from '@/lib/theme-wealth-pages'
@@ -164,6 +164,7 @@ export function ThemeForm({ themeKey }: { themeKey: ThemeReport['themeKey'] }) {
   const [mbti, setMbti] = useState<MBTIType | ''>('')
   const [loveFocus, setLoveFocus] = useState<LoveStatus | ''>('')
   const [loveFocusError, setLoveFocusError] = useState('')
+  const [timeStandard, setTimeStandard] = useState<'kst' | 'lmt'>('kst')
   const [nameHint, setNameHint] = useState('')
   const nameWrapRef = useRef<HTMLDivElement>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
@@ -189,6 +190,7 @@ export function ThemeForm({ themeKey }: { themeKey: ThemeReport['themeKey'] }) {
     gender,
     regionName: birthRegion.regionName,
     cityOffsetMin: birthRegion.cityOffsetMin,
+    timeStandard,
     mbti,
     loveFocus,
     unlocked,
@@ -210,6 +212,13 @@ export function ThemeForm({ themeKey }: { themeKey: ThemeReport['themeKey'] }) {
       ? (draft.loveFocus as LoveStatus)
       : ''
     if (themeKey === 'love' && !loveStatus) return false
+    const loveStandard = draft.timeStandard === 'lmt' ? 'lmt' : 'kst'
+    const cityOffsetMin =
+      themeKey === 'love'
+        ? !draft.hourUnknown && loveStandard === 'lmt'
+          ? draft.cityOffsetMin
+          : 0
+        : draft.cityOffsetMin
     const result = calculateSaju({
       year: draft.year,
       month: draft.month,
@@ -217,17 +226,16 @@ export function ThemeForm({ themeKey }: { themeKey: ThemeReport['themeKey'] }) {
       hour,
       minute,
       calendar: draft.calendar,
-      cityOffsetMin: draft.cityOffsetMin,
+      cityOffsetMin,
       gender: draft.gender,
     })
-    const displayName = draft.name.trim() || '무명'
+    const displayName = draft.name.trim() || (themeKey === 'love' ? '회원님' : '무명')
     const mbtiValue = (MBTI_LIST as readonly string[]).includes(draft.mbti) ? (draft.mbti as MBTIType) : null
     if (themeKey === 'wealth') {
       setDeepReport({
         themeKey: 'wealth',
         name: displayName,
         pages: buildWealthDeepPages(result, displayName, draft.hourUnknown),
-        classic: classicForDeep('wealth', displayName, result, null),
       })
     } else if (themeKey === 'career') {
       setDeepReport({
@@ -243,6 +251,9 @@ export function ThemeForm({ themeKey }: { themeKey: ThemeReport['themeKey'] }) {
         name: displayName,
         pages: buildLoveDeepPages(result, displayName, draft.hourUnknown, draft.gender, mbtiValue, loveStatus),
         classic: classicForDeep('love', displayName, result, mbtiValue),
+        timeStandard: loveStandard,
+        ziHourBoundary: !draft.hourUnknown && isZiHourBoundary(hour, minute),
+        hourUnknown: draft.hourUnknown,
       })
     } else if (themeKey === 'study') {
       setDeepReport({
@@ -287,6 +298,7 @@ export function ThemeForm({ themeKey }: { themeKey: ThemeReport['themeKey'] }) {
       setMbti((MBTI_LIST as readonly string[]).includes(saved.mbti) ? (saved.mbti as MBTIType) : '')
       setLoveFocus(LOVE_STATUS_OPTIONS.some((item) => item.key === saved.loveFocus) ? (saved.loveFocus as LoveStatus) : '')
       birthRegion.hydrate(saved.regionName, saved.cityOffsetMin)
+      setTimeStandard(saved.timeStandard === 'lmt' ? 'lmt' : 'kst')
       openDeepReport(saved)
     }
     // Restore once when entering this theme page.
@@ -334,24 +346,15 @@ export function ThemeForm({ themeKey }: { themeKey: ThemeReport['themeKey'] }) {
       return
     }
     if (birthRegion.blockIfInvalid(hourUnknown)) return
-    const opened = openDeepReport({
-      name,
-      year,
-      month,
-      day,
-      hourText,
-      minuteText,
-      hourUnknown,
-      calendar,
-      gender,
-      regionName: birthRegion.regionName,
-      cityOffsetMin: birthRegion.cityOffsetMin,
-      mbti,
-      loveFocus,
-      unlocked: false,
-      part: 1,
-    })
+    const submittedDraft = currentDraft(false, 1)
+    const opened = openDeepReport(submittedDraft)
     if (!opened) {
+      const cityOffsetMin =
+        themeKey === 'love'
+          ? !hourUnknown && timeStandard === 'lmt'
+            ? birthRegion.cityOffsetMin
+            : 0
+          : birthRegion.cityOffsetMin
       const result = calculateSaju({
         year,
         month,
@@ -359,13 +362,13 @@ export function ThemeForm({ themeKey }: { themeKey: ThemeReport['themeKey'] }) {
         hour,
         minute,
         calendar,
-        cityOffsetMin: birthRegion.cityOffsetMin,
+        cityOffsetMin,
         gender,
       })
       setReportState({ report: generateThemeReport(themeKey, name.trim() || '무명', result, null), name: name.trim() || '무명' })
       return
     }
-    writeThemeDraft(themeKey, currentDraft(false, 1))
+    writeThemeDraft(themeKey, submittedDraft)
     window.scrollTo(0, 0)
   }
 
@@ -602,6 +605,19 @@ export function ThemeForm({ themeKey }: { themeKey: ThemeReport['themeKey'] }) {
         </div>
 
         <BirthRegionPicker {...birthRegion.pickerProps(parsedTime ? parsedTime.hour : -1, hourUnknown, false, parsedTime?.minute ?? 0)} />
+
+        {themeKey === 'love' && !hourUnknown && (
+          <div className="mb-6">
+            <span className={labelClass}>시간 기준</span>
+            <p className="mb-3 break-keep text-sm leading-relaxed text-muted-foreground">
+              기본은 한국 표준시입니다. 진태양시는 선택한 지역의 보정 분을 원국 계산에 넣습니다.
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => setTimeStandard('kst')} aria-pressed={timeStandard === 'kst'} data-active={timeStandard === 'kst'} className="cosmic-toggle">한국 표준시</button>
+              <button type="button" onClick={() => setTimeStandard('lmt')} aria-pressed={timeStandard === 'lmt'} data-active={timeStandard === 'lmt'} className="cosmic-toggle">진태양시</button>
+            </div>
+          </div>
+        )}
 
         {themeKey === 'love' && (
           <div ref={loveFocusWrapRef} className="mb-6 scroll-mt-24">

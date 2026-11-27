@@ -1,7 +1,8 @@
 'use client'
 
 import { useRef } from 'react'
-import { motion, useInView, useReducedMotion } from 'framer-motion'
+import Link from 'next/link'
+import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, ChevronRight } from 'lucide-react'
 
 type Guardian = {
@@ -162,7 +163,6 @@ export const COSMIC_GUARDIANS: Guardian[] = [
 
 export function NineCosmicGuardians() {
   const sectionRef = useRef<HTMLElement>(null)
-  const isInView = useInView(sectionRef, { once: true, margin: '-80px' })
   const prefersReducedMotion = useReducedMotion()
 
   return (
@@ -192,21 +192,14 @@ export function NineCosmicGuardians() {
 
         {/* Guardian grid */}
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {COSMIC_GUARDIANS.map((g, i) => {
+          {COSMIC_GUARDIANS.map((g) => {
             const idle = COSMIC_IDLE_MOTIONS[g.id]
             return (
-              <motion.a
+              <Link
                 key={g.id}
                 href={g.href}
                 data-guardian={g.id}
-                initial={{ opacity: 0, y: 30 }}
-                animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 30 }}
-                transition={{
-                  duration: 0.5,
-                  delay: i * 0.06,
-                  ease: [0.25, 0.1, 0.25, 1],
-                }}
-                className="guardian-card liquid-glass-dark group relative flex flex-col gap-4 rounded-3xl p-4 transition-transform duration-300 hover:scale-[1.02] sm:p-5"
+                className="guardian-card liquid-glass-dark group relative z-10 flex flex-col gap-4 rounded-3xl p-4 transition-transform duration-300 hover:scale-[1.02] sm:p-5"
                 style={
                   {
                     '--accent': g.accent,
@@ -243,7 +236,7 @@ export function NineCosmicGuardians() {
                     alt={`${g.name} - ${g.korean} guardian`}
                     className="absolute inset-0 h-full w-full object-cover"
                     animate={
-                      prefersReducedMotion || !isInView
+                      prefersReducedMotion
                         ? undefined
                         : {
                             x: idle.x,
@@ -253,7 +246,7 @@ export function NineCosmicGuardians() {
                           }
                     }
                     transition={
-                      prefersReducedMotion || !isInView
+                      prefersReducedMotion
                         ? undefined
                         : {
                             duration: idle.duration,
@@ -315,7 +308,7 @@ export function NineCosmicGuardians() {
                   className="pointer-events-none absolute inset-x-[18px] bottom-0 h-[2px] origin-left scale-x-0 transition-transform duration-500 group-hover:scale-x-100"
                   style={{ background: `linear-gradient(90deg, transparent, ${g.accent}, transparent)` }}
                 />
-              </motion.a>
+              </Link>
             )
           })}
         </div>

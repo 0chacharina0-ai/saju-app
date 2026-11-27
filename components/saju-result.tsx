@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect } from 'react'
 import { Sparkles, Compass, Anchor, Save as Waves, BookOpen, Circle as HelpCircle, Heart, Users, Calendar, CircleCheck as CheckCircle2, Bell, PenLine, Link2, Hop as Home, Brain } from 'lucide-react'
 import type { SajuFormValues } from '@/components/saju-form'
 import type { AdditionalAnswers } from '@/components/additional-questions'
-import { ELEMENTS, formatClockTime, shiChenLabel, type ElementKey, type SajuResult } from '@/lib/saju'
+import { ELEMENTS, formatClockTime, isZiHourBoundary, shiChenLabel, ZI_HOUR_BOUNDARY_NOTICE, type ElementKey, type SajuResult } from '@/lib/saju'
 import { generateDeepReport, generateQASection, generateIntegratedSolution, fourPillarsReading, stemYangEumLabel, buildChapterGuides, type ReportSection, type IntegratedSolution } from '@/lib/report-generator'
 import { godPlain, palaceScene } from '@/lib/report-life-depth'
 import { cleanText, displayDiShi, displayGanZhi, displayHideGan, displayKongWang, displayNaYin, displaySajuProse, displayShiShen, toMeaningParagraphs, withEuroRo } from '@/lib/text-utils'
@@ -434,13 +434,13 @@ export function SajuResultView({
 
   // 1:1 맞춤 판독 (표준시 vs 지방시)
   const personalizedReading = useMemo(() => {
-    const usedLocal = values.cityOffsetMin !== 0 && values.hour >= 0
+    const usedLocal = result.appliedCityOffsetMin !== 0 && values.hour >= 0
     const timeStandard = usedLocal ? '지방시(태양시)' : '표준시'
     return {
       timeStandard,
       text: `${values.name}님의 성향과 응답 데이터를 미루어 보면 ${timeStandard} 기준의 사주 기운이 실제 내면과 삶의 패턴과 가장 잘 맞습니다. 이에 따라 ${values.name}님에게 가장 부합하는 정밀 궤도로 리포트를 해석합니다.`,
     }
-  }, [values])
+  }, [values, result.appliedCityOffsetMin])
 
   return (
     <section id="saju-result" className="saju-report-shell mx-auto w-full min-w-0 max-w-6xl scroll-mt-8 px-4 pb-28 sm:px-6 lg:px-8">
@@ -485,26 +485,31 @@ export function SajuResultView({
           </p>
           <p className="break-keep mt-1 text-base text-muted-foreground">
             {values.hour >= 0
-              ? `출생시간 ${formatClockTime(values.hour, values.minute ?? 0)} · 시간대 ${shiChenLabel(values.hour, values.minute ?? 0)}`
+              ? result.appliedCityOffsetMin !== 0
+                ? `입력 시각 ${formatClockTime(values.hour, values.minute ?? 0)} · 계산 시각 양력 ${result.calcSolar.year}년 ${result.calcSolar.month}월 ${result.calcSolar.day}일 ${formatClockTime(result.calcSolar.hour, result.calcSolar.minute)} · 시간대 ${shiChenLabel(result.calcSolar.hour, result.calcSolar.minute)}`
+                : `출생시간 ${formatClockTime(values.hour, values.minute ?? 0)} · 시간대 ${shiChenLabel(result.calcSolar.hour, result.calcSolar.minute)}`
               : '출생시간 모름'}
           </p>
+          <p className="break-keep mt-1 text-sm text-muted-foreground">
+            계산 기준 {values.hour < 0 ? '출생시간 모름 · 시주 미상' : result.appliedCityOffsetMin !== 0 ? '진태양시(해당 지역 보정)' : '한국 표준시'}
+          </p>
+          {values.hour >= 0 && isZiHourBoundary(values.hour, values.minute ?? 0) && (
+            <p className="break-keep mt-2 text-sm text-primary/90">{ZI_HOUR_BOUNDARY_NOTICE}</p>
+          )}
           <p className="mt-1 text-sm text-muted-foreground/70">
             양력 {result.solarDisplay} · 음력 {result.lunarDisplay}
           </p>
-          {values.cityOffsetMin !== 0 && values.hour >= 0 && (
+          {result.appliedCityOffsetMin !== 0 && values.hour >= 0 && (
             <div className="mt-3 max-w-xl break-keep rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-left text-sm text-primary/90">
               <p className="flex items-center justify-start gap-1.5 font-semibold">
                 <Compass className="size-3.5" /> 지방시(LMT) 보정 적용
               </p>
               <p className="mt-1 text-muted-foreground">
-                입력 시간: {formatClockTime(values.hour, values.minute ?? 0)} → {values.region} 경도 보정 후{' '}
+                입력 시각 {formatClockTime(values.hour, values.minute ?? 0)} → {values.region} 경도 보정 후 계산 시각{' '}
                 <span className="font-bold text-primary">
-                  {formatClockTime(
-                    Math.floor(((values.hour * 60 + (values.minute ?? 0) + values.cityOffsetMin) % 1440 + 1440) % 1440 / 60),
-                    ((values.hour * 60 + (values.minute ?? 0) + values.cityOffsetMin) % 1440 + 1440) % 1440 % 60,
-                  )}
+                  양력 {result.calcSolar.year}년 {result.calcSolar.month}월 {result.calcSolar.day}일 {formatClockTime(result.calcSolar.hour, result.calcSolar.minute)}
                 </span>{' '}
-                ({values.cityOffsetMin > 0 ? '+' : ''}{values.cityOffsetMin}분)
+                ({result.appliedCityOffsetMin > 0 ? '+' : ''}{result.appliedCityOffsetMin}분)
               </p>
             </div>
           )}
@@ -1011,7 +1016,9 @@ function PrintReport({
       </p>
       <p className="mb-6 text-sm text-gray-600">
         {values.hour >= 0
-          ? `출생시간 ${formatClockTime(values.hour, values.minute ?? 0)} · 시간대 ${shiChenLabel(values.hour, values.minute ?? 0)}`
+          ? result.appliedCityOffsetMin !== 0
+            ? `입력 시각 ${formatClockTime(values.hour, values.minute ?? 0)} · 계산 시각 양력 ${result.calcSolar.year}년 ${result.calcSolar.month}월 ${result.calcSolar.day}일 ${formatClockTime(result.calcSolar.hour, result.calcSolar.minute)} · 시간대 ${shiChenLabel(result.calcSolar.hour, result.calcSolar.minute)}`
+            : `출생시간 ${formatClockTime(values.hour, values.minute ?? 0)} · 시간대 ${shiChenLabel(result.calcSolar.hour, result.calcSolar.minute)}`
           : '출생시간 모름'}
       </p>
 

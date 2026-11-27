@@ -200,8 +200,8 @@ export function CompatibilityResultView({
   personB,
   onReset,
 }: {
-  personA: { name: string; result: SajuResult }
-  personB: { name: string; result: SajuResult }
+  personA: { name: string; result: SajuResult; hourUnknown: boolean }
+  personB: { name: string; result: SajuResult; hourUnknown: boolean }
   onReset: () => void
 }) {
   const [paid, setPaid] = useState(false)
@@ -236,7 +236,10 @@ export function CompatibilityResultView({
 
         {/* Element Comparison Graph - always visible */}
         <div className="mb-8">
-          <ElementComparisonGraph countsA={personA.result.elementCounts} countsB={personB.result.elementCounts} nameA={personA.name} nameB={personB.name} />
+          <ElementComparisonGraph countsA={report.elementCountsA} countsB={report.elementCountsB} nameA={personA.name} nameB={personB.name} />
+          {report.hourUnknownNote ? (
+            <p className="break-keep mt-3 text-sm leading-relaxed text-muted-foreground">{cleanText(report.hourUnknownNote)}</p>
+          ) : null}
         </div>
 
         {/* Element Harmony Analysis - always visible */}

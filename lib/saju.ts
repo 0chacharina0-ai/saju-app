@@ -78,6 +78,14 @@ export interface Interaction {
   pillars: string[]
 }
 
+export interface CalcSolarTime {
+  year: number
+  month: number
+  day: number
+  hour: number
+  minute: number
+}
+
 export interface SajuResult {
   pillars: Pillar[]
   elementCounts: Record<ElementKey, number>
@@ -88,6 +96,8 @@ export interface SajuResult {
   currentLiuYue: LiuYueEntry[]
   lunarDisplay: string
   solarDisplay: string
+  calcSolar: CalcSolarTime
+  appliedCityOffsetMin: number
   dayMasterStem: string
   dayMasterStemKr: string
   dayMaster: ElementRef
@@ -801,20 +811,47 @@ export function isNearHourBoundary(hour: number, offsetMin: number, minute = 0):
   return false
 }
 
+export const ZI_HOUR_BOUNDARY_NOTICE =
+  '자시 경계에 해당하는 시간대예요. 적용하는 시간 기준에 따라 일주가 달라질 수 있어요.'
+
+/** 23:00~01:30. 출생 시간을 모르면 표시하지 않는다. */
+export function isZiHourBoundary(hour: number, minute = 0) {
+  if (hour < 0) return false
+  const t = hour * 60 + minute
+  return t >= 23 * 60 || t <= 1 * 60 + 30
+}
+
+/** 양력 시각에 경도 보정분을 더한다. 자정을 넘기면 날짜도 옮긴다. */
+export function applyCityOffsetToSolar(solar: Solar, offsetMin: number): Solar {
+  if (!offsetMin) return solar
+  const total = solar.getHour() * 60 + solar.getMinute() + offsetMin
+  const dayShift = Math.floor(total / 1440)
+  const clock = ((total % 1440) + 1440) % 1440
+  const hour = Math.floor(clock / 60)
+  const minute = clock % 60
+  const dated = dayShift === 0 ? solar : solar.next(dayShift)
+  return Solar.fromYmdHms(dated.getYear(), dated.getMonth(), dated.getDay(), hour, minute, 0)
+}
+
 function getSolarFromInput(input: SajuInput): Solar {
   const { year, month, day, hour, calendar } = input
-  const effectiveHour = hour < 0 ? 12 : hour
-  const effectiveMinute = hour < 0 ? 0 : Math.min(59, Math.max(0, input.minute ?? 0))
+  const unknownHour = hour < 0
+  const effectiveHour = unknownHour ? 12 : hour
+  const effectiveMinute = unknownHour ? 0 : Math.min(59, Math.max(0, input.minute ?? 0))
 
+  let solar: Solar
   if (calendar === 'solar') {
-    return Solar.fromYmdHms(year, month, day, effectiveHour, effectiveMinute, 0)
+    solar = Solar.fromYmdHms(year, month, day, effectiveHour, effectiveMinute, 0)
+  } else {
+    // Lunar conversion: lunar month can be negative for leap months
+    // For 'lunar', month is positive; for 'lunar-leap', use negative month
+    const lunarMonth = calendar === 'lunar-leap' ? -month : month
+    const lunar = Lunar.fromYmdHms(year, lunarMonth, day, effectiveHour, effectiveMinute, 0)
+    solar = lunar.getSolar()
   }
 
-  // Lunar conversion: lunar month can be negative for leap months
-  // For 'lunar', month is positive; for 'lunar-leap', use negative month
-  const lunarMonth = calendar === 'lunar-leap' ? -month : month
-  const lunar = Lunar.fromYmdHms(year, lunarMonth, day, effectiveHour, effectiveMinute, 0)
-  return lunar.getSolar()
+  if (unknownHour) return solar
+  return applyCityOffsetToSolar(solar, input.cityOffsetMin)
 }
 
 function buildPillar(
@@ -961,6 +998,7 @@ function findWeakest(counts: Record<ElementKey, number>): ElementRef {
 
 export function calculateSaju(input: SajuInput): SajuResult {
   const solar = getSolarFromInput(input)
+  const appliedCityOffsetMin = input.hour < 0 ? 0 : input.cityOffsetMin
   const lunar = solar.getLunar()
   const ec = lunar.getEightChar()
 
@@ -1054,6 +1092,13 @@ export function calculateSaju(input: SajuInput): SajuResult {
   // Lunar and solar display strings
   const lunarDisplay = `${lunar.getYear()}년 ${lunar.getMonthInChinese()}월 ${lunar.getDayInChinese()}일 (음력)`
   const solarDisplay = `${solar.getYear()}년 ${solar.getMonth()}월 ${solar.getDay()}일 (양력)`
+  const calcSolar: CalcSolarTime = {
+    year: solar.getYear(),
+    month: solar.getMonth(),
+    day: solar.getDay(),
+    hour: solar.getHour(),
+    minute: solar.getMinute(),
+  }
 
   // Special pillars
   const taiYuan = ec.getTaiYuan()
@@ -1071,6 +1116,8 @@ export function calculateSaju(input: SajuInput): SajuResult {
     currentLiuYue,
     lunarDisplay,
     solarDisplay,
+    calcSolar,
+    appliedCityOffsetMin,
     dayMasterStem,
     dayMasterStemKr,
     dayMaster,
@@ -1081,4 +1128,41 @@ export function calculateSaju(input: SajuInput): SajuResult {
     mingGong,
     shenGong,
   }
+}
+
+export type StemRelationKind = 'he' | 'chong'
+export type BranchRelationKind = 'he' | 'chong' | 'xing' | 'hai' | 'yuanzhen' | 'sanhe'
+
+export function stemRelation(a: string, b: string): StemRelationKind | null {
+  if (!a || !b || a === b) return null
+  if (TIAN_GAN_HE[a] === b) return 'he'
+  if (TIAN_GAN_CHONG[a] === b) return 'chong'
+  return null
+}
+
+export function branchRelations(a: string, b: string): BranchRelationKind[] {
+  if (!a || !b || a === b) {
+    if (a && b && a === b && DI_ZHI_XING[a]?.includes(b)) return ['xing']
+    return []
+  }
+  const out: BranchRelationKind[] = []
+  if (DI_ZHI_LIU_HE[a] === b) out.push('he')
+  if (DI_ZHI_CHONG[a] === b) out.push('chong')
+  if (DI_ZHI_XING[a]?.includes(b)) out.push('xing')
+  if (DI_ZHI_HAI[a] === b) out.push('hai')
+  if (YUAN_ZHEN[a] === b) out.push('yuanzhen')
+  if (DI_ZHI_SAN_HE[a]?.includes(b)) out.push('sanhe')
+  return out
+}
+
+export function stemHanjaToElement(hanja: string): ElementKey | null {
+  const idx = stemIndex(hanja)
+  if (idx < 0) return null
+  return STEM_ELEMENT[idx]
+}
+
+export function branchHanjaToElement(hanja: string): ElementKey | null {
+  const idx = branchIndex(hanja)
+  if (idx < 0) return null
+  return BRANCH_ELEMENT[idx]
 }

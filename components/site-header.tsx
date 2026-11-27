@@ -87,11 +87,17 @@ function isActive(pathname: string, href: string): boolean {
 export function SiteHeader() {
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>('free')
+  const [desktopMenu, setDesktopMenu] = useState<string | null>(null)
   const pathname = usePathname()
 
   const toggleCategory = (id: string) => {
     setExpanded(expanded === id ? null : id)
   }
+
+  useEffect(() => {
+    setOpen(false)
+    setDesktopMenu(null)
+  }, [pathname])
 
   useEffect(() => {
     if (open) {
@@ -102,9 +108,19 @@ export function SiteHeader() {
     return () => { document.body.style.overflow = '' }
   }, [open])
 
+  useEffect(() => {
+    if (!desktopMenu) return
+    const onDoc = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (!target?.closest('[data-desktop-nav]')) setDesktopMenu(null)
+    }
+    document.addEventListener('click', onDoc)
+    return () => document.removeEventListener('click', onDoc)
+  }, [desktopMenu])
+
   return (
     <>
-      <header className="no-print sticky top-0 left-0 right-0 z-50 border-b border-white/10 bg-black/40 backdrop-blur-md transition-shadow duration-300">
+      <header className="no-print sticky top-0 left-0 right-0 z-[80] border-b border-white/10 bg-black/40 backdrop-blur-md transition-shadow duration-300">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-3">
           <Link href="/" className="flex items-center gap-2 text-lg font-bold">
             <Orbit className="size-5 text-teal-300" />
@@ -113,7 +129,11 @@ export function SiteHeader() {
           </Link>
 
           {/* Desktop nav — accordion dropdowns */}
-          <nav className="hidden items-center gap-1 lg:flex">
+          <nav
+            data-desktop-nav
+            className="hidden items-center gap-1 lg:flex"
+            onMouseLeave={() => setDesktopMenu(null)}
+          >
             {NAV_CATEGORIES.map((cat) => {
               const CatIcon = cat.icon
               if (cat.href && cat.children.length === 0) {
@@ -128,17 +148,29 @@ export function SiteHeader() {
                   </Link>
                 )
               }
+              const menuOpen = desktopMenu === cat.id
               return (
-                <div key={cat.id} className="group relative">
+                <div
+                  key={cat.id}
+                  className="relative"
+                  onMouseEnter={() => setDesktopMenu(cat.id)}
+                >
                   <button
                     type="button"
-                    className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    aria-expanded={menuOpen}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      setDesktopMenu(menuOpen ? null : cat.id)
+                    }}
+                    className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:text-foreground ${menuOpen ? 'text-foreground' : 'text-muted-foreground'}`}
                   >
                     <CatIcon className="size-4" />
                     {cat.label}
-                    <ChevronDown className="size-3.5 transition-transform group-hover:rotate-180" />
+                    <ChevronDown className={`size-3.5 transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
                   </button>
-                  <div className="invisible absolute left-0 top-full pt-1 opacity-0 transition-all group-hover:visible group-hover:opacity-100">
+                  <div
+                    className={`absolute left-0 top-full z-50 pt-1 transition-all ${menuOpen ? 'visible opacity-100' : 'invisible pointer-events-none opacity-0'}`}
+                  >
                     <div className="w-80 rounded-xl border border-white/10 bg-black/60 p-2 shadow-xl backdrop-blur-md">
                       {cat.children.map((child) => {
                         const ChildIcon = child.icon
@@ -171,10 +203,10 @@ export function SiteHeader() {
         </div>
       </header>
 
-      {/* Mobile navigation drawer */}
+      {/* Mobile navigation drawer — 닫혀 있을 때는 DOM에 두지 않아 클릭을 가로채지 않는다 */}
+      {open ? (
       <div
-        className={`fixed inset-0 z-50 md:hidden ${open ? 'pointer-events-auto' : 'pointer-events-none'}`}
-        aria-hidden={!open}
+        className="fixed inset-0 z-[90] lg:hidden"
       >
         {/* Overlay */}
         <div
@@ -184,10 +216,10 @@ export function SiteHeader() {
 
         {/* Drawer panel */}
         <div
-          className={`absolute right-0 top-0 flex h-full w-[85%] max-w-sm flex-col border-l border-white/10 bg-black/80 shadow-2xl backdrop-blur-md transition-transform duration-300 ease-in-out ${open ? 'translate-x-0' : 'translate-x-full'}`}
+          className={`absolute right-0 top-0 flex h-full min-h-0 w-[85%] max-w-sm flex-col overflow-hidden border-l border-white/10 bg-black/80 shadow-2xl backdrop-blur-md transition-transform duration-300 ease-in-out ${open ? 'translate-x-0' : 'translate-x-full'}`}
         >
           {/* Header: brand + close */}
-          <div className="flex items-center justify-between border-b border-white/10 p-5">
+          <div className="flex shrink-0 items-center justify-between border-b border-white/10 p-5">
             <Link href="/" onClick={() => setOpen(false)} className="flex items-center gap-2 text-lg font-bold">
               <Orbit className="size-5 text-teal-300" />
               <span className="text-gradient">운시엘</span>
@@ -203,7 +235,7 @@ export function SiteHeader() {
           </div>
 
           {/* Menu body — scrollable */}
-          <nav className="flex-1 overflow-y-auto px-2 py-2">
+          <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
             {NAV_CATEGORIES.map((cat) => {
               const CatIcon = cat.icon
               const isExpanded = expanded === cat.id
@@ -262,7 +294,7 @@ export function SiteHeader() {
           </nav>
 
           {/* Footer — sub-menu + version */}
-          <div className="border-t border-white/10 px-5 py-4">
+          <div className="shrink-0 border-t border-white/10 px-5 py-4">
             <nav className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground/70">
               <Link href="/support" onClick={() => setOpen(false)} className="transition-colors hover:text-foreground">FAQ & 문의</Link>
               <span className="text-border/50">|</span>
@@ -278,6 +310,7 @@ export function SiteHeader() {
           </div>
         </div>
       </div>
+      ) : null}
     </>
   )
 }

@@ -1,4 +1,10 @@
 import { type DaYunEntry, type ElementKey, type Pillar, type SajuResult } from '@/lib/saju'
+import {
+  daYunCounselPhase,
+  scanLoveMarriage,
+  yearCounselFlags,
+  type LoveMarriageScan,
+} from '@/lib/theme-love-marriage'
 import { MBTI_DATA, type MBTIType } from '@/lib/mbti-data'
 import type { ThemeDeepPage } from '@/lib/theme-wealth-pages'
 import type { LoveStatus } from '@/lib/subscription-focus'
@@ -7,6 +13,7 @@ import {
   withEunNeun,
   withGwaWa,
 } from '@/lib/text-utils'
+import { buildLoveCounselParts1to3, loveReportName } from '@/lib/theme-love-counsel'
 
 const STEM_HANJA = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸']
 const STEM_KR = ['갑', '을', '병', '정', '무', '기', '경', '신', '임', '계']
@@ -339,6 +346,27 @@ const SHENG_FROM: Record<ElementKey, ElementKey> = {
   water: 'metal',
 }
 
+const KE_TO: Record<ElementKey, ElementKey> = {
+  wood: 'earth',
+  earth: 'water',
+  water: 'fire',
+  fire: 'metal',
+  metal: 'wood',
+}
+
+const STEM_ELEMENT_KEY: Record<string, ElementKey> = {
+  갑: 'wood',
+  을: 'wood',
+  병: 'fire',
+  정: 'fire',
+  무: 'earth',
+  기: 'earth',
+  경: 'metal',
+  신: 'metal',
+  임: 'water',
+  계: 'water',
+}
+
 const ELEMENT_PARTNER: Record<
   ElementKey,
   {
@@ -629,8 +657,8 @@ function sentences(...parts: Array<string | false | null | undefined>) {
     .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
     .map((part) => part.trim())
   if (!list.length) return ''
-  const joined = list.map(closeClause).join(' ')
-  return endDot(joined)
+  const joined = list.map(endDot).join(' ')
+  return joined
 }
 
 function joinKr(items: string[]) {
@@ -688,9 +716,28 @@ function pillarsBy(result: SajuResult, test: (label: string) => boolean) {
   return result.pillars.filter((pillar) => shiLabels(pillar).some(test))
 }
 
-export function spousePortraitSrc(userGender: 'male' | 'female', el: ElementKey) {
+const PORTRAIT_AGE_VARIANTS = new Set(['male-fire'])
+
+function portraitAgeSuffix(
+  base: string,
+  age?: { nowAge: number; key: 'older' | 'same' | 'younger'; close?: boolean },
+) {
+  if (!age || !PORTRAIT_AGE_VARIANTS.has(base) || age.nowAge <= 0) return ''
+  const delta = age.close ? 0 : age.key === 'older' ? 3 : age.key === 'younger' ? -3 : 0
+  const look = age.nowAge + delta
+  if (look < 33) return '-y'
+  if (look >= 42) return '-o'
+  return ''
+}
+
+export function spousePortraitSrc(
+  userGender: 'male' | 'female',
+  el: ElementKey,
+  age?: { nowAge: number; key: 'older' | 'same' | 'younger'; close?: boolean },
+) {
   const spouseGender = userGender === 'female' ? 'male' : 'female'
-  return `/love-portraits/${spouseGender}-${el}.jpg`
+  const base = `${spouseGender}-${el}`
+  return `/love-portraits/${base}${portraitAgeSuffix(base, age)}.jpg`
 }
 
 export function spouseElementKey(result: SajuResult, gender: 'male' | 'female'): ElementKey {
@@ -758,6 +805,609 @@ function daYunBond(d: DaYunEntry, result: SajuResult, role: BondRoleId, previous
   }
   const shift = previous ? `이번 십 년은 ${meta.label} 쪽으로 무게가 옮겨 갑니다.` : ''
   return { role, label: meta.label, headline: meta.headline, detail: `${meta.detail}${extra}`, shift, pair }
+}
+
+function elToDayKind(el: ElementKey, dayEl: ElementKey) {
+  if (el === dayEl) return 'peer'
+  if (SHENG_FROM[dayEl] === el) return 'resource'
+  if (SHENG_FROM[el] === dayEl) return 'output'
+  if (KE_TO[el] === dayEl) return 'officer'
+  if (KE_TO[dayEl] === el) return 'wealth'
+  return 'peer'
+}
+
+function readGanZhiParts(ganZhi: string) {
+  const kr = toHangulChars(ganZhi)
+  const stemKr = kr.slice(0, 1)
+  const branchKr = kr.slice(-1)
+  return {
+    stemKr,
+    branchKr,
+    stemEl: STEM_ELEMENT_KEY[stemKr],
+    branchEl: BRANCH_ELEMENT[branchKr],
+  }
+}
+
+function joinWithGwa(items: string[]) {
+  const list = items.filter(Boolean)
+  if (!list.length) return ''
+  if (list.length === 1) return list[0]
+  if (list.length === 2) return `${list[0]}과 ${list[1]}`
+  return `${list.slice(0, -1).join(', ')}과 ${list[list.length - 1]}`
+}
+
+function yearStemLuck(ganZhi: string, dayEl: ElementKey, gender: 'male' | 'female') {
+  const gz = readGanZhiParts(ganZhi)
+  if (!gz.stemEl) return null
+  const kind = elToDayKind(gz.stemEl, dayEl)
+  if (gender === 'female') {
+    if (kind === 'officer') return 'marry'
+    if (kind === 'wealth' || kind === 'output') return 'meet'
+    if (kind === 'resource') return 'date'
+    return 'judge'
+  }
+  if (kind === 'wealth') return 'marry'
+  if (kind === 'output') return 'meet'
+  if (kind === 'resource') return 'date'
+  return 'judge'
+}
+
+function roleLuck(role: BondRoleId) {
+  if (role === 'settle' || role === 'sync') return 'marry'
+  if (role === 'deepen' || role === 'tend') return 'date'
+  if (role === 'meet') return 'meet'
+  return 'judge'
+}
+
+function walkBondDaYuns(current: DaYunEntry | null, nowRole: BondRoleId | null, upcoming: DaYunEntry[]) {
+  const list: { d: DaYunEntry; role: BondRoleId }[] = []
+  if (current && nowRole) list.push({ d: current, role: nowRole })
+  let prev = nowRole
+  upcoming.forEach((entry) => {
+    const role = pickBondRole(entry, prev)
+    list.push({ d: entry, role })
+    prev = role
+  })
+  return list
+}
+
+function yearLabel(year: number, age: number) {
+  return `${year}년(만 ${age}세 전후)`
+}
+
+type YearLuckId = 'marry' | 'date' | 'meet' | 'judge'
+
+type TaggedLiuYear = {
+  year: number
+  age: number
+  luck: YearLuckId
+  kind: ReturnType<typeof elToDayKind>
+  elKr: string
+}
+
+type LuckCluster = {
+  luck: YearLuckId
+  startYear: number
+  startAge: number
+  endYear: number
+  endAge: number
+  elKr: string
+  kind: ReturnType<typeof elToDayKind>
+}
+
+function collectTaggedYears(
+  current: DaYunEntry | null,
+  upcoming: DaYunEntry[],
+  fromYear: number,
+  untilYear: number,
+  dayEl: ElementKey,
+  gender: 'male' | 'female',
+) {
+  const rows: TaggedLiuYear[] = []
+  const seen = new Set<number>()
+  const piles = [...(current ? [current] : []), ...upcoming]
+  piles.forEach((d) => {
+    d.liuNian.forEach((n) => {
+      if (n.year < fromYear || n.year > untilYear || seen.has(n.year)) return
+      const gz = readGanZhiParts(n.ganZhi)
+      if (!gz.stemEl) return
+      const luck = yearStemLuck(n.ganZhi, dayEl, gender)
+      if (!luck) return
+      seen.add(n.year)
+      rows.push({
+        year: n.year,
+        age: n.age,
+        luck,
+        kind: elToDayKind(gz.stemEl, dayEl),
+        elKr: ELEMENT_KR_SHORT[gz.stemEl],
+      })
+    })
+  })
+  return rows.sort((a, b) => a.year - b.year)
+}
+
+function clusterTaggedYears(rows: TaggedLiuYear[]) {
+  const clusters: LuckCluster[] = []
+  rows.forEach((row) => {
+    const last = clusters[clusters.length - 1]
+    if (last && last.luck === row.luck && last.kind === row.kind && row.year === last.endYear + 1) {
+      last.endYear = row.year
+      last.endAge = row.age
+    } else {
+      clusters.push({
+        luck: row.luck,
+        startYear: row.year,
+        startAge: row.age,
+        endYear: row.year,
+        endAge: row.age,
+        elKr: row.elKr,
+        kind: row.kind,
+      })
+    }
+  })
+  return clusters
+}
+
+function mergeLuckSpans(rows: TaggedLiuYear[]): LuckCluster[] {
+  const spans: LuckCluster[] = []
+  rows.forEach((row) => {
+    const last = spans[spans.length - 1]
+    if (last && last.luck === row.luck && row.year === last.endYear + 1) {
+      last.endYear = row.year
+      last.endAge = row.age
+    } else {
+      spans.push({
+        luck: row.luck,
+        startYear: row.year,
+        startAge: row.age,
+        endYear: row.year,
+        endAge: row.age,
+        elKr: row.elKr,
+        kind: row.kind,
+      })
+    }
+  })
+  return spans
+}
+
+function nowClock() {
+  const now = new Date()
+  return { year: now.getFullYear(), month: now.getMonth() + 1 }
+}
+
+function luckNowLines(luck: YearLuckId) {
+  if (luck === 'date') {
+    return {
+      meet: '사람을 알고 연애로 이어가는 흐름이 먼저 움직입니다.',
+      decide: '결혼은 그 관계를 충분히 확인한 뒤에 따라오는 선택으로 읽힙니다.',
+    }
+  }
+  if (luck === 'meet') {
+    return {
+      meet: '새로운 사람과 대화가 시작되기 쉬운 때입니다.',
+      decide: '만남이 연애로 이어질 수 있는 때입니다.',
+    }
+  }
+  if (luck === 'marry') {
+    return {
+      meet: '이어 온 관계를 다음 단계로 말하기 쉬운 때입니다.',
+      decide: '결혼을 구체적인 선택으로 옮기기 쉬운 때입니다.',
+    }
+  }
+  return {
+    meet: '지금 곁의 사람과 앞으로의 관계를 구체적으로 생각하기 쉬운 때입니다.',
+    decide: '이 관계를 오래 가져갈 수 있는지 판단하기 쉬운 때입니다.',
+  }
+}
+
+function firstSpanOf(spans: LuckCluster[], luck: YearLuckId, fromYear: number, untilYear?: number) {
+  return spans.find((span) => {
+    if (span.luck !== luck) return false
+    if (span.endYear < fromYear) return false
+    if (untilYear !== undefined && span.startYear > untilYear) return false
+    return true
+  })
+}
+
+function yearOf(scan: LoveMarriageScan, year: number) {
+  return scan.years.find((row) => row.year === year)
+}
+
+function reviewYearsBeforePeak(scan: LoveMarriageScan, fromYear: number) {
+  const peakStart = scan.strongestConsummate?.startYear ?? fromYear + 20
+  return scan.years.filter(
+    (row) => row.year >= fromYear && row.year < peakStart && row.consider >= 3 && row.consummate < 3,
+  )
+}
+
+function formatYearNames(years: number[]) {
+  const labels = years.map((year) => `${year}년`)
+  if (!labels.length) return ''
+  if (labels.length === 1) return labels[0]
+  if (labels.length === 2) return `${labels[0]}과 ${labels[1]}`
+  return joinWithGwa(labels)
+}
+
+function buildPart08Detail(scan: LoveMarriageScan, fromYear: number, clockMonth: number) {
+  const paragraphs: string[] = []
+  const hidden = scan.natal.hiddenOnly
+  const notPalace = scan.natal.bondConditions.some((item) => item.code === 'star-not-in-spouse-palace')
+  const inPalace = scan.natal.bondConditions.some((item) => item.code === 'star-in-spouse-palace')
+  const palaceClash = scan.natal.palaceChong || scan.natal.palaceXing || scan.natal.palaceHai
+  const y0 = yearOf(scan, fromYear)
+  const y1 = yearOf(scan, fromYear + 1)
+  const y2 = yearOf(scan, fromYear + 2)
+  const y3 = yearOf(scan, fromYear + 3)
+  const peak = scan.strongestConsummate
+  const nowPhase = daYunCounselPhase(scan.daYun)
+  const nextPhase = daYunCounselPhase(scan.nextDaYun)
+  const f0 = yearCounselFlags(y0)
+  const f1 = yearCounselFlags(y1)
+  const f2 = yearCounselFlags(y2)
+  const f3 = yearCounselFlags(y3)
+
+  if (hidden || notPalace) {
+    paragraphs.push(
+      `원국에는 결혼을 나타내는 기운이 있지만 배우자 자리에 결혼을 나타내는 기운이 직접 놓인 것은 아닙니다. 그래서 연애가 시작됐다고 바로 결혼을 결정하기보다는 실제로 함께 생활할 수 있는 사람인지 확인하는 과정이 중요합니다.`,
+    )
+  } else if (inPalace || scan.natal.revealed) {
+    paragraphs.push(
+      `원국에서 결혼을 나타내는 기운이 배우자 자리에서도 읽힙니다. 그래도 연애가 시작됐다고 바로 혼인을 정하기보다 함께 생활할 수 있는지를 확인하는 편이 맞습니다.`,
+    )
+  } else {
+    paragraphs.push(
+      `원국에서 결혼 기운을 한 자리로 단정하기는 어렵습니다. 연애와 결혼을 같은 기준으로 보지 말고 함께 생활할 수 있는지를 먼저 확인하면 됩니다.`,
+    )
+  }
+
+  if (palaceClash) {
+    paragraphs.push(
+      `특히 배우자 자리의 관계를 보면 상대와 생활 방식을 맞추는 과정에서 불편이 생길 수 있습니다. 좋아하는 마음만으로 관계를 밀어붙이기보다는 서로의 일정과 책임을 실제로 맞출 수 있는지를 확인해야 결혼 판단이 편해집니다.`,
+    )
+  }
+
+  if (scan.daYun) {
+    paragraphs.push(
+      `현재 십 년은 ${nowPhase.line} 연애, 관계 발전, 결혼 검토 그리고 혼인 결정은 한 해에 같이 오지 않을 수 있습니다. 상대가 자기 몫을 하는지 생활 방식이 맞는지 서로의 계획을 함께 세울 수 있는지를 보면서 관계가 다음으로 넘어갑니다.`,
+    )
+  }
+  if (scan.nextDaYun) {
+    paragraphs.push(
+      `다음 십 년(${scan.nextDaYun.startYear}년부터 ${scan.nextDaYun.endYear}년)은 ${nextPhase.line} 앞선 십 년에서 만난 관계가 안정되면 그때의 선택이 더 선명해질 수 있습니다.`,
+    )
+  }
+
+  const near: string[] = []
+  if (y0 && (f0.startEasy || f0.deepenEasy || f0.talkMarryEasy)) {
+    if (f0.startEasy && !f0.talkMarryEasy) {
+      near.push(
+        `${fromYear}년 ${clockMonth}월 이후에는 새로운 관계가 생기거나 이미 있는 관계가 움직이기 쉽습니다. 그 해의 만남이 곧 결혼이라는 뜻은 아닙니다.`,
+      )
+    } else if (f0.deepenEasy && !f0.decideMarryEasy) {
+      near.push(
+        `${fromYear}년 ${clockMonth}월 이후에는 이미 있는 관계가 깊어지기 쉽습니다. 결혼 날짜를 정하는 해로 보기보다 태도가 일정한지를 보면 됩니다.`,
+      )
+    } else {
+      near.push(
+        `${fromYear}년 ${clockMonth}월 이후에는 관계가 움직이거나 다음 단계 이야기가 나올 수 있습니다. 좋은 관계가 먼저 안정되는지가 더 중요합니다.`,
+      )
+    }
+  } else if (y0) {
+    near.push(
+      `${fromYear}년 ${clockMonth}월 이후에는 관계를 급히 밀기보다 지금 곁의 사람과 속도가 맞는지를 보기 쉽습니다.`,
+    )
+  }
+  if (y1) {
+    if (f1.talkMarryEasy) {
+      near.push(
+        `${fromYear + 1}년은 관계가 이미 이어지고 있다면 서로의 앞으로를 이야기하기 좋은 해입니다. 좋은 관계라면 결혼 이야기도 자연스럽게 나올 수 있습니다.`,
+      )
+    } else if (f1.deepenEasy || f1.startEasy) {
+      near.push(
+        `${fromYear + 1}년은 만남이나 관계가 이어지기 쉬운 해입니다. 결혼 결정보다 상대의 태도를 확인하는 쪽에 가깝습니다.`,
+      )
+    }
+  }
+  if (near.length) paragraphs.push(near.join(' '))
+
+  const later: string[] = []
+  if (y2) {
+    if (f2.talkMarryEasy || f2.decideMarryEasy) {
+      later.push(
+        `${fromYear + 2}년은 관계가 실제 생활에서도 잘 맞는지를 확인하고 결혼 이야기를 구체화하기 좋은 해입니다.`,
+      )
+    } else if (f2.deepenEasy) {
+      later.push(
+        `${fromYear + 2}년은 이미 있는 관계가 생활 리듬과 맞는지 보기 좋은 해입니다. 결정만 서두르지 않아도 관계가 비지 않습니다.`,
+      )
+    }
+  }
+  if (y3) {
+    if (f3.talkMarryEasy || f3.decideMarryEasy) {
+      later.push(
+        `${fromYear + 3}년은 결혼 이야기를 현실적인 문제로 구체화하기 좋은 해입니다. 앞선 해에 관계가 안정되었다면 그때의 선택이 더 편해질 수 있습니다.`,
+      )
+    } else if (f3.startEasy || f3.deepenEasy) {
+      later.push(
+        `${fromYear + 3}년은 관계가 이어질 수는 있어도 결혼을 한날로 찍는 해로 보기는 어렵습니다. 시간이 지나며 생활이 맞는지가 더 분명해집니다.`,
+      )
+    }
+  }
+  if (later.length) paragraphs.push(later.join(' '))
+
+  const midStart = fromYear + 4
+  const midEnd = peak ? peak.startYear - 1 : fromYear + 7
+  if (peak && midEnd >= midStart) {
+    const rows = scan.years.filter((row) => row.year >= peak.startYear && row.year <= peak.endYear)
+    const star = rows.some((row) => row.spouseStarOnStem)
+    paragraphs.push(
+      `${midStart}년부터 ${midEnd}년은 관계가 이어지고 있다면 생활 방식과 책임을 맞춰 가며 결혼 여부를 구체적으로 판단해 갈 수 있는 때입니다. ${fromYear + 1}년부터 좋은 관계가 시작되고 ${fromYear + 2}년과 ${fromYear + 3}년에 함께 생활할 수 있는 사람인지 충분히 확인되면 그 관계가 안정된 뒤 결혼을 결정할 수 있습니다. ${peak.startYear}년부터 ${peak.endYear}년은 ${
+        star ? '한 해를 이끄는 글자에 결혼을 나타내는 기운이 겉으로 드러나 ' : ''
+      }결혼을 결정하고 실행하기 좋은 조건이 겹치는 시기입니다. 이미 이어진 관계를 다음 단계로 말하고 준비를 실제 혼인으로 연결하기 좋습니다. 그때 만난 사람이 반드시 배우자라는 뜻은 아닙니다.`,
+    )
+  } else if (peak) {
+    const rows = scan.years.filter((row) => row.year >= peak.startYear && row.year <= peak.endYear)
+    const star = rows.some((row) => row.spouseStarOnStem)
+    paragraphs.push(
+      `${peak.startYear}년부터 ${peak.endYear}년은 ${
+        star ? '한 해를 이끄는 글자에 결혼을 나타내는 기운이 겉으로 드러나 ' : ''
+      }결혼을 결정하고 실행하기 좋은 조건이 겹치는 시기입니다. 이미 이어진 관계를 다음 단계로 말하고 준비를 실제 혼인으로 연결하기 좋습니다. 그때 만난 사람이 반드시 배우자라는 뜻은 아닙니다.`,
+    )
+  }
+
+  if (peak) {
+    paragraphs.push(
+      `가장 강한 결혼운만 기다리는 것보다 그 전에 시작된 좋은 관계가 서로의 생활을 맞추며 안정되는지가 더 중요합니다. 그 관계가 충분히 자리 잡으면 더 이른 시기에도 결혼으로 이어질 수 있고 ${peak.startYear}년부터 ${peak.endYear}년에는 결혼을 실제 결정하고 실행하기 좋은 흐름을 받을 수 있습니다.`,
+    )
+  } else {
+    paragraphs.push(
+      `가장 강한 결혼운만 기다리는 것보다 그 전에 시작된 좋은 관계가 서로의 생활을 맞추며 안정되는지가 더 중요합니다. 그 관계가 충분히 자리 잡으면 더 이른 시기에도 결혼으로 이어질 수 있습니다.`,
+    )
+  }
+
+  return paragraphs.filter((item) => item.trim().length > 0)
+}
+
+function sceneByKind(kind: ReturnType<typeof elToDayKind>, gender: 'male' | 'female') {
+  if (kind === 'resource') {
+    return {
+      flow: '알고 있던 사람과 연락이 이어지거나 자주 보던 사람과 대화가 깊어지기 쉽습니다.',
+      real: '새로 만난 사람이라도 한 번의 강한 인상보다 몇 차례 대화를 이어가며 관계가 만들어집니다.',
+      mean: '만남이 반복되면 그 관계는 연애로 이어질 수 있습니다.',
+    }
+  }
+  if (kind === 'peer') {
+    return {
+      flow: '연애를 계속 이어갈 수 있는 관계인지 판단하는 일이 중요해집니다.',
+      real: '서로의 생활 방식이 맞는지 확인하고 앞으로의 관계를 구체적으로 생각하게 됩니다.',
+      mean: '이 시기의 선택은 오래 갈 수 있는 관계인지를 가릅니다.',
+    }
+  }
+  if (kind === 'output') {
+    return {
+      flow: '바깥 활동과 대화가 늘며 사람을 만날 기회가 생깁니다.',
+      real: '일과 모임처럼 이야기가 오가는 자리에서 인연이 시작되기 쉽습니다.',
+      mean: '사람 선택지가 넓어지면서 연애의 문이 열릴 수 있습니다.',
+    }
+  }
+  if (kind === 'wealth') {
+    return gender === 'male'
+      ? {
+          flow: '이성과의 만남이 생활의 선택과 맞물리기 쉽습니다.',
+          real: '같이 쓰는 시간과 돈이 자연스럽게 겹치며 관계가 현실로 다가옵니다.',
+          mean: '그 만남이 결혼 이야기로 이어질 수 있습니다.',
+        }
+      : {
+          flow: '호감이 분명한 만남이 생기기 쉽습니다.',
+          real: '마음이 움직이면 연락과 데이트로 바로 이어지기 쉽습니다.',
+          mean: '그 만남이 연애로 기울 수 있습니다.',
+        }
+  }
+  if (kind === 'officer') {
+    return gender === 'female'
+      ? {
+          flow: '관계를 함께 살 사람인지 판단하는 힘이 커집니다.',
+          real: '같이 살지 그리고 혼인을 준비할지처럼 눈앞의 선택이 놓입니다.',
+          mean: '이어 온 연애가 결혼이라는 결정으로 옮겨 가기 쉽습니다.',
+        }
+      : {
+          flow: '관계에서 책임과 앞으로의 약속을 분명히 하게 됩니다.',
+          real: '애매한 사이를 정리하고 다음 단계를 말로 맞추게 됩니다.',
+          mean: '관계가 현실의 약속으로 굳어질 수 있습니다.',
+        }
+  }
+  return {
+    flow: '지금 곁의 사람과 앞으로를 구체적으로 생각하게 됩니다.',
+    real: '서로의 역할과 생활 리듬이 맞는지가 선명해집니다.',
+    mean: '이 관계를 오래 가져갈 수 있는지가 가려집니다.',
+  }
+}
+
+function joinScene(scene: { flow: string; real: string; mean: string }) {
+  return `${scene.flow} ${scene.real} ${scene.mean}`
+}
+
+function overlapSpan(spans: LuckCluster[], from: number, until: number) {
+  return spans.filter((span) => span.startYear <= until && span.endYear >= from)
+}
+
+function daYunYearLabel(d: DaYunEntry) {
+  return `${d.startYear}년부터 ${d.endYear}년(만 ${d.startAge}세부터 ${d.endAge}세)`
+}
+
+function marryYearsIn(d: DaYunEntry, fromYear: number, dayEl: ElementKey, gender: 'male' | 'female') {
+  return d.liuNian
+    .filter((n) => n.year >= fromYear && yearStemLuck(n.ganZhi, dayEl, gender) === 'marry')
+    .map((n) => ({ year: n.year, age: n.age }))
+}
+
+function currentYearLuckLine(
+  seun: { year: number; age: number; ganZhi: string },
+  daYunRole: BondRoleId | null,
+  gender: 'male' | 'female',
+  dayEl: ElementKey,
+) {
+  const yLuck = yearStemLuck(seun.ganZhi, dayEl, gender)
+  const dLuck = daYunRole ? roleLuck(daYunRole) : 'judge'
+  const label = yearLabel(seun.year, seun.age)
+  if (dLuck === 'marry' && yLuck === 'marry') {
+    return `${label}는 만남뿐 아니라 관계를 결혼으로 연결해 볼 해에 가깝습니다.`
+  }
+  if (dLuck === 'marry') {
+    return `${label}는 결혼이나 다음 단계 이야기가 나올 수는 있습니다. 그 한 해의 날짜를 한날로 찍기보다 같이 지내는 방식이 맞는지를 보면 됩니다.`
+  }
+  if (yLuck === 'marry') {
+    return `${label}는 배우자 자리와 같은 글자가 들어와 결혼 이야기가 스칠 수는 있습니다. 다만 지금 십 년 전체가 결혼을 결정하는 때라고 보기는 어렵습니다.`
+  }
+  if (yLuck === 'meet' || dLuck === 'meet') {
+    return `${label}는 만남이나 대화가 붙을 수는 있어도 결혼을 결정하는 해로 보기는 어렵습니다.`
+  }
+  if (yLuck === 'date' || dLuck === 'date') {
+    return `${label}는 이미 있는 관계가 깊어질 수는 있어도 결혼을 결정하는 해로 보기는 어렵습니다.`
+  }
+  return `${label}는 결혼 자체를 결정하는 해라기보다 앞으로 이어질 관계를 가리는 의미가 더 큽니다.`
+}
+
+function laterDaYunLuckLine(
+  d: DaYunEntry,
+  role: BondRoleId,
+  fromYear: number,
+  dayEl: ElementKey,
+  gender: 'male' | 'female',
+) {
+  const luck = roleLuck(role)
+  const label = daYunYearLabel(d)
+  const peaks = marryYearsIn(d, fromYear, dayEl, gender).slice(0, 2)
+  const peakTxt = peaks.length
+    ? `그중 ${joinWithGwa(peaks.map((p) => yearLabel(p.year, p.age)))}을 더 보면 됩니다.`
+    : ''
+  if (luck === 'marry') {
+    return `${label}에는 애매한 사이를 결혼이나 다음 단계로 정하기 쉬워집니다. ${peakTxt}`.trim()
+  }
+  if (luck === 'meet') {
+    return `${label}은 새 만남이 붙기 쉬운 때입니다. 결혼을 결정하는 십 년으로 보기는 어렵습니다.`
+  }
+  if (luck === 'date') {
+    return `${label}은 이미 있는 관계가 깊어지기 쉬운 때입니다. 결혼 결정보다 연애가 먼저인 십 년에 가깝습니다.`
+  }
+  return `${label}은 관계를 계속 가져갈지 가리는 때에 가깝습니다. 결혼을 결정하는 십 년으로 보기는 어렵습니다.`
+}
+
+function periodRoleLabel(role: BondRoleId) {
+  if (role === 'meet') return '사람을 새로 알아보기 쉬운 시기'
+  if (role === 'deepen') return '가까운 사람과 이야기가 깊어지기 쉬운 시기'
+  if (role === 'settle') return '결혼이나 다음 단계를 정하기 쉬운 시기'
+  if (role === 'sync') return '같이 살 때의 역할과 책임을 맞춰 보기 쉬운 시기'
+  if (role === 'tend') return '이미 가까운 사람의 신뢰를 다시 맞추기 쉬운 시기'
+  if (role === 'space') return '관계를 계속 가져갈지 가늠하기 쉬운 시기'
+  return '관계가 실제 생활과 결혼으로 이어질 수 있는지를 판단하기 쉬운 시기'
+}
+
+function periodElementLine(d: DaYunEntry) {
+  return `${d.stemKr}${d.branchKr} 대운이라 천간은 ${d.ganElement.kr}이고 지지는 ${d.zhiElement.kr}입니다`
+}
+
+function periodNowCopy(role: BondRoleId, d: DaYunEntry, result: SajuResult) {
+  const span = `${d.startYear}년부터 ${d.endYear}년(${d.startAge}세부터 ${d.endAge}세)`
+  const weak =
+    d.ganElement.key === result.weakest.key || d.zhiElement.key === result.weakest.key
+      ? `사주에서 약했던 ${result.weakest.kr} 기운이 들어와 평소와 다른 선택이 나올 수 있습니다.`
+      : ''
+  let meaning = '어떤 사람을 만나는지보다 그 관계가 실제 생활과 결혼으로 이어질 수 있는지를 판단하기 쉬운 십 년입니다. 결혼을 서두르는 힘이 가장 센 때는 아닙니다.'
+  if (role === 'meet') {
+    meaning = '새 만남과 대화가 붙기 쉬운 십 년입니다. 결혼을 확정하는 때라기보다 사람을 알아보는 때에 가깝습니다.'
+  } else if (role === 'deepen') {
+    meaning = '새 사람보다 이미 있는 관계의 속마음을 나누기 쉬운 십 년입니다.'
+  } else if (role === 'tend') {
+    meaning = '이미 가까운 사람과의 오해를 풀고 신뢰를 다시 맞추기 쉬운 십 년입니다.'
+  } else if (role === 'settle') {
+    meaning = '애매한 사이를 결혼이나 다음 단계로 정하기 쉬운 십 년입니다. 날짜를 한날로 찍는 뜻이 아니라 다음 단계를 말로 맞추기 쉽다는 뜻입니다.'
+  } else if (role === 'sync') {
+    meaning = '같이 살 때 역할과 책임이 맞는지가 드러나기 쉬운 십 년입니다.'
+  } else if (role === 'space') {
+    meaning = '관계를 붙들기만 하기보다 계속 가져갈지를 가늠하기 쉬운 십 년입니다.'
+  }
+  return sentences(`${span}은 ${periodElementLine(d)}`, meaning, weak)
+}
+
+function periodDiffCopy(prev: BondRoleId | null, role: BondRoleId) {
+  if (!prev || prev === role) return ''
+  if (prev === 'rest' && role === 'space') {
+    return '앞선 십 년보다 관계를 유지하는 일 자체보다 계속 가져갈 이유가 있는지를 보게 됩니다.'
+  }
+  if (prev === 'rest' && role === 'tend') {
+    return '앞선 십 년보다 새 사람을 고르는 일보다 이미 가까운 사람의 신뢰를 다시 맞추게 됩니다.'
+  }
+  if (prev === 'rest' && role === 'settle') {
+    return '앞선 십 년보다 애매한 사이를 결혼이나 다음 단계로 정하기 쉬워집니다.'
+  }
+  if (prev === 'rest' && role === 'sync') {
+    return '앞선 십 년보다 같이 살 때 역할이 맞는지가 선명해집니다.'
+  }
+  if (prev === 'rest' && role === 'meet') {
+    return '앞선 십 년보다 새 만남이 붙기 쉬워집니다.'
+  }
+  if (prev === 'rest' && role === 'deepen') {
+    return '앞선 십 년보다 이미 있는 마음을 더 솔직히 나누기 쉬워집니다.'
+  }
+  if ((prev === 'space' || prev === 'rest' || prev === 'tend') && (role === 'settle' || role === 'sync')) {
+    return '앞선 십 년보다 결혼이나 다음 단계를 실제 선택으로 말하기 쉬워집니다.'
+  }
+  if ((prev === 'meet' || prev === 'deepen') && (role === 'settle' || role === 'sync')) {
+    return '사람을 알아보던 때에서 다음 단계를 정하는 쪽으로 바뀝니다.'
+  }
+  if (role === 'meet') return '앞선 십 년보다 새 만남이 붙기 쉬워집니다.'
+  if (role === 'deepen') return '앞선 십 년보다 이미 있는 관계의 속마음을 나누기 쉬워집니다.'
+  if (role === 'tend') return '앞선 십 년보다 가까운 사람의 신뢰를 다시 맞추게 됩니다.'
+  if (role === 'settle') return '앞선 십 년보다 애매한 사이를 다음 단계로 정하기 쉬워집니다.'
+  if (role === 'sync') return '앞선 십 년보다 같이 살 때의 역할이 선명해집니다.'
+  if (role === 'space') return '앞선 십 년보다 관계를 계속 가져갈지를 가늠하게 됩니다.'
+  return '앞선 십 년과 달리 관계에서 고르는 기준이 달라집니다.'
+}
+
+function periodNextCopy(d: DaYunEntry, role: BondRoleId, prev: BondRoleId | null) {
+  const span = `${d.startYear}년부터 ${d.endYear}년(${d.startAge}세부터 ${d.endAge}세)`
+  let meaning = '관계가 생활로 이어질 수 있는지를 보게 됩니다.'
+  if (role === 'meet') meaning = '새 만남과 대화가 붙기 쉬워집니다.'
+  else if (role === 'deepen') meaning = '이미 있는 관계의 속마음을 나누기 쉬워집니다.'
+  else if (role === 'tend') meaning = '가까운 사람의 신뢰를 다시 맞추게 됩니다.'
+  else if (role === 'settle') meaning = '애매한 사이를 결혼이나 다음 단계로 정하기 쉬워집니다. 결혼운이 가장 세다고 단정하지는 않습니다.'
+  else if (role === 'sync') meaning = '같이 살 때 역할과 책임이 맞는지가 선명해집니다.'
+  else if (role === 'space') meaning = '관계를 붙들기만 하기보다 계속 가져갈지를 가늠하게 됩니다.'
+  return sentences(`${span}은 ${periodElementLine(d)}`, periodDiffCopy(prev, role), meaning)
+}
+
+function loveYearCopy(
+  role: BondRoleId | null,
+  seun: { year: number; ganZhi: string } | null,
+  result: SajuResult,
+  focus: LoveStatus,
+) {
+  if (!seun) return '올해를 특정하지 못해 한 해 단위는 참고만 합니다.'
+  const y = seun.year
+  const gz = readGanZhiParts(seun.ganZhi)
+  let cause = ''
+  if (gz.stemEl) {
+    const kind = elToDayKind(gz.stemEl, result.dayMaster.key)
+    if (kind === 'officer') cause = `${y}년 세운은 책임과 기준이 드러나는 쪽에 가깝습니다.`
+    else if (kind === 'resource') cause = `${y}년 세운은 관계를 버티게 하는 태도를 보게 되는 쪽에 가깝습니다.`
+    else if (kind === 'output') cause = `${y}년 세운은 말과 바깥 활동이 늘 수 있는 쪽에 가깝습니다.`
+    else if (kind === 'wealth') cause = `${y}년 세운은 만남이나 이동이 붙기 쉬운 쪽에 가깝습니다.`
+    else cause = `${y}년 세운은 역할과 자존을 나누는 일이 드러나기 쉬운 쪽에 가깝습니다.`
+  }
+  let action = `${y}년에는 새 사람을 급히 늘리기보다 한 관계가 실제로 남는지를 가늠하기 쉽습니다.`
+  if (role === 'meet') {
+    action = `${y}년에는 새 만남이 붙어도 결혼을 바로 정하기보다 상대의 태도를 보는 해가 됩니다.`
+  } else if (role === 'deepen' || role === 'tend') {
+    action = `${y}년에는 새 사람보다 지금 가까운 사람과 무엇이 불편한지를 말로 나누기 쉽습니다.`
+  } else if (role === 'settle' || role === 'sync') {
+    action = `${y}년에는 결혼이나 다음 단계 이야기가 나와도 날짜를 한날로 찍기보다 같이 지내는 방식이 맞는지를 보면 됩니다.`
+  } else if (focus === 'dating' || focus === 'married') {
+    action = `${y}년에는 새 사람을 늘리기보다 지금 상대와 생활이 맞는지 가늠하기 쉽습니다.`
+  } else if (focus === 'considering') {
+    action = `${y}년에는 관계를 이어 갈지 정리할지를 급히 정하기보다 같이 지낼 때의 불편이 말로 풀리는지를 보면 됩니다.`
+  }
+  return cause ? sentences(cause, action) : action
 }
 
 function yearLoveAnswer(role: BondRoleId | null, year: number | undefined, focus: LoveStatus) {
@@ -862,6 +1512,15 @@ function partnerGiveFeel(stemKr: string) {
   if (stemKr === '계') {
     return '같이 있는 사람은 당신이 조용히 곁을 지킨다고 느끼기 쉽습니다. 다만 속마음을 늦게 말하면 관심이 없다고 오해할 수 있습니다.'
   }
+  if (stemKr === '무') {
+    return '같이 있는 사람은 당신이 자리를 지켜 준다고 느끼기 쉽습니다. 다만 결정이 늦으면 답답하다고 느낄 수도 있습니다.'
+  }
+  if (stemKr === '정') {
+    return '같이 있는 사람은 당신이 한 사람에게 오래 마음을 둔다고 느끼기 쉽습니다. 다만 예민함이 길어지면 숨이 막힌다고 느낄 수도 있습니다.'
+  }
+  if (stemKr === '신') {
+    return '같이 있는 사람은 당신이 말투와 정성을 본다고 느끼기 쉽습니다. 다만 작은 실수도 크게 읽힌다고 위축될 수 있습니다.'
+  }
   return '같이 있는 사람은 한결같거나 책임이 분명하다고 느끼기 쉽습니다. 다만 감정 설명이 늦으면 차갑다고 오해할 수도 있습니다.'
 }
 
@@ -897,13 +1556,12 @@ export function buildLoveDeepPages(
   mbti: MBTIType | null,
   loveFocus: LoveStatus,
 ): ThemeDeepPage[] {
+  const callerName = loveReportName(_name)
   const day = result.pillars.find((p) => p.key === 'day')
   const month = result.pillars.find((p) => p.key === 'month')
   const hour = result.pillars.find((p) => p.key === 'hour')
   const stemKr = result.dayMasterStemKr
   const love = STEM_LOVE[stemKr] ?? STEM_LOVE.갑
-  const officer = pillarsBy(result, isOfficer)
-  const wealth = pillarsBy(result, isWealth)
   const output = pillarsBy(result, isOutput)
   const he = filterInteractions(result, ['천간합', '지지육합', '지지삼합'])
   const chong = filterInteractions(result, ['천간충', '지지충', '지지형', '지지해', '원진'])
@@ -914,13 +1572,11 @@ export function buildLoveDeepPages(
   const monthBond = month ? ANIMAL_BOND[month.animal] : null
   const hourBond = hour ? ANIMAL_BOND[hour.animal] : null
   const hourKind = hour ? diShiKind(hour.diShi) : 'shift'
-  const spouseMark = gender === 'female' ? officer : wealth
   const nowRole = daYun ? pickBondRole(daYun, null) : null
   const nowPortrait = daYun && nowRole ? daYunBond(daYun, result, nowRole) : null
   const daYunName = daYun ? `${daYun.stemKr}${daYun.branchKr}` : ''
   const partner = gender === 'female' ? '남자' : '여자'
   const age = ageFit(result, gender, partner)
-  const spouseSeat = gender === 'female' ? '남편자리' : '배우자자리'
   const attractEl = month?.branchElement.key ?? result.dominant.key
   const matchEl = SHENG_FROM[result.dayMaster.key]
   const spouseEl = spouseElementKey(result, gender)
@@ -950,99 +1606,67 @@ export function buildLoveDeepPages(
     : nowRole === 'rest' || nowRole === 'space'
       ? '앞으로 몇 년은 결혼 시점을 정해 두기보다 어떤 사람과 인연이 이어지는지 그리고 관계가 어떻게 깊어지는지를 살펴보는 것이 좋습니다.'
       : '앞으로 몇 년은 사람을 알아보고 마음이 맞는지 확인하는 시기로 보면 됩니다.'
-  const marryCard = marryAgeBits[0] ? marryAgeBits[0] : '지금은 관계를 확인하는 구간'
   const mbtiProfile = mbti ? MBTI_DATA[mbti] : null
   const yang = YANG_STEM.has(stemKr)
   const mbtiOut = mbti ? mbti.startsWith('E') : null
   const styleMatch = mbtiOut !== null && mbtiOut === yang
   const mbtiBridge = mbtiProfile
-    ? stemKr === '기'
-      ? `MBTI로 고르신 ${mbti}도 호감이 생겼을 때는 말이 늦게 나옵니다. 겉으로 조용해도 속으로는 이미 마음을 정한 뒤에 챙김과 스킨십이 달라집니다.`
-      : styleMatch
-        ? `MBTI로 고르신 ${mbti}도 천천히 마음을 여는 쪽에 가깝습니다. 상대는 처음 만났을 때와 사귄 뒤의 당신이 크게 다르다고 느끼기 어렵습니다.`
-        : `MBTI로 고르신 ${mbti}의 겉모습과 사주에서 읽히는 속도가 다를 수 있습니다. 상대는 첫인상만 보고 당신의 마음을 오해하기 쉽습니다.`
+    ? styleMatch
+      ? `MBTI로 고르신 ${mbti}도 마음을 여는 속도와 맞물립니다. 처음에는 ${love.start} 사귄 뒤에는 ${love.express}`
+      : `MBTI로 고르신 ${mbti}의 겉모습과 사주에서 읽히는 속도가 다를 수 있습니다. 상대는 첫인상만 보고 당신의 마음을 오해하기 쉽습니다. 사귀기 시작하면 ${love.express}`
     : hourUnknown
       ? '태어난 시간이 없어 둘만 있을 때의 모습은 참고만 해 주세요.'
       : '태어난 시간과 지역 시차를 반영했습니다.'
   const ageTone = spouseAgeTone(nowAge, age.key)
   const attractSameAsMatch = attractEl === matchEl
   const spouseMatchesFit = spouseEl === matchEl
-  const reunionNote =
-    loveFocus === 'considering' || loveFocus === 'dating'
-      ? '이미 알고 있는 사람과 다시 가까워질지를 볼 때는 설렘보다 예전에 반복된 실수가 그대로인지를 먼저 보면 됩니다. 재회 날짜를 한날로 정하지는 않습니다.'
-      : ''
-  const monthNotes = (() => {
-    const months = result.currentLiuYue
-      .map((m) => {
-        const nameKr = toHangulChars(m.ganZhi)
-        const branch = nameKr.slice(-1)
-        const el = BRANCH_ELEMENT[branch]
-        return { month: m.month, el }
-      })
-      .filter((m) => m.el)
-    const active = months.filter((m) => m.el === result.dominant.key).map((m) => `${m.month}월`)
-    const careful = months.filter((m) => m.el === result.weakest.key).map((m) => `${m.month}월`)
-    const items: string[] = []
-    if (active.length && active.length <= 4) {
-      items.push(`${joinKr(active)}은 새로운 대화를 열거나 관계가 한 걸음 나아가기 쉬운 달입니다.`)
-    }
-    if (careful.length && careful.length <= 4) {
-      items.push(`${joinKr(careful)}은 관계를 확정하거나 정리하는 말은 마음을 고른 뒤에 꺼내는 편이 좋습니다.`)
-    }
-    if (!items.length) {
-      items.push('달마다 이름이 달라도 흐름이 크게 갈리지 않으면 한 해의 대화 습관만 지키면 됩니다.')
-    }
-    return items
-  })()
-  const portraitSrc = spousePortraitSrc(gender, spouseEl)
+  const fromYear = seun?.year ?? daYun?.startYear ?? 0
+  const dayEl = result.dayMaster.key
+  const laterEnd = fromYear + 19
+  const marriageScan = scanLoveMarriage(result, gender, fromYear, laterEnd, hourUnknown)
+  const clock = nowClock()
+  const clockMonth = seun && seun.year === clock.year ? clock.month : 1
+  const reviewYears = reviewYearsBeforePeak(marriageScan, fromYear)
+  const reviewYearNames = formatYearNames(reviewYears.map((row) => row.year))
+  const peak = marriageScan.strongestConsummate
+  const marryCard = reviewYearNames
+    ? reviewYearNames
+    : seun
+      ? `${seun.year + 1}년 이후 관계가 맞으면 결혼 이야기를 꺼내 볼 수 있습니다`
+      : '좋은 관계가 있으면 결혼 이야기를 꺼내 보기 충분한 때로 읽힙니다'
+  const monthNotes = seun
+    ? [`${seun.year}년 ${clockMonth}월 이후에는 새로운 관계가 생기거나 이미 있는 관계가 움직일 수 있습니다.`]
+    : ['올해는 새로운 관계가 생기거나 이미 있는 관계가 움직일 수 있습니다.']
+  const portraitEl = spouseMatchesFit ? spouseEl : matchEl
+  const portraitP = ELEMENT_PARTNER[portraitEl]
+  const portraitSrc = spousePortraitSrc(gender, portraitEl, {
+    nowAge,
+    key: age.key,
+    close: age.close,
+  })
+  const nowPhase = daYunCounselPhase(marriageScan.daYun)
   const datingNowLine =
     loveFocus === 'dating' || loveFocus === 'married'
       ? sentences(yearAsk.marry, '지금 옆에 있는 사람과는 감정 이야기만이 아니라 일정과 생활비가 실제로 맞는지가 더 중요합니다')
       : loveFocus === 'considering'
         ? sentences(yearAsk.marry, '날짜를 정하는 일보다 같이 지낼 때의 불편이 말로 풀리는지가 먼저입니다')
         : marryWhen
-  const upcomingLines = upcoming.slice(0, 3).map((d, index) => {
-    const prevDaYun = index === 0 ? daYun : upcoming[index - 1]
-    let prevRole: BondRoleId | null = nowRole
-    for (let i = 0; i < index; i += 1) {
-      prevRole = pickBondRole(upcoming[i], prevRole)
-    }
-    const role = pickBondRole(d, prevRole)
-    const portrait = daYunBond(d, result, role, prevDaYun)
-    const roleHint =
-      role === 'meet'
-        ? '이 구간은 인연이 새로 들어오기 쉬운 시기입니다.'
-        : role === 'deepen' || role === 'tend'
-          ? '이 구간은 연애가 깊어지거나 이미 가까운 사람을 다시 살피기 쉬운 시기입니다.'
-          : role === 'settle' || role === 'sync'
-            ? '이 구간은 결혼을 결정하거나 기존 관계를 결혼으로 이어 보기 쉬운 시기입니다.'
-            : '이 구간은 속도를 조절하거나 기존 관계를 다시 판단하기 쉬운 시기입니다.'
-    return sentences(
-      `${d.startYear}년부터 ${d.endYear}년(${d.startAge}세부터 ${d.endAge}세)은 ${portrait.label}입니다`,
-      portrait.headline,
-      roleHint,
-      portrait.shift,
-    )
-  })
-  const olderFitWhy =
-    age.olderScore > 0
-      ? `사주에서 관성과 인성 글자가 드러납니다. 관성은 책임과 기준을 가리키고 인성은 배움과 버팀입니다. 그래서 이미 길을 가 본 ${partner}에게 마음이 놓이기 쉽습니다.`
-      : `관성과 인성 글자가 두드러지지는 않아도 일정을 혼자 책임질 줄 아는 연상과는 갈등이 덜합니다.`
-  const sameFitWhy =
-    age.sameScore > 0
-      ? `비겁 글자가 있습니다. 비겁은 비슷한 속도와 역할을 나누는 기운입니다. 그래서 설명이 적은 동갑과 일정이 맞기 쉽습니다.`
-      : `동갑은 설명이 줄어드는 장점이 있습니다. 다만 지금 사주에서는 그 흐름이 가장 세지는 않습니다.`
-  const youngerFitWhy =
-    age.youngerScore > 0
-      ? `식상 글자가 있습니다. 식상은 표현과 새 일을 밖으로 내는 기운입니다. 그래서 연하와의 대화가 살아 있을 수 있습니다.`
-      : `연하와의 관계는 새 자극이 될 수 있습니다. 다만 지금 사주에서는 그 흐름이 가장 세지는 않습니다.`
   const firstHook = firstLikeHook(attractEl)
   const laterHook = laterFitHook(matchEl)
-  const attractElKr = month?.branchElement.kr ?? ELEMENT_KR_SHORT[attractEl]
-  const matchElKr = ELEMENT_KR_SHORT[matchEl]
-  const waterSeat = attractEl === 'water' || matchEl === 'water'
+  const part08Body = buildPart08Detail(marriageScan, fromYear, clockMonth)
+  const olderFitWhy =
+    age.olderScore > 0
+      ? `이 사주에서는 상대의 책임감과 안정감을 중요하게 보는 성향이 뚜렷합니다. 그래서 연상 쪽이 더 안정적으로 읽힙니다.`
+      : `연상이 가장 세게 읽히지는 않아도 자기 생활을 스스로 책임지는 상대와는 갈등이 덜합니다.`
+  const sameFitWhy =
+    age.sameScore > 0
+      ? `또래와 역할을 나누는 흐름이 있어 위아래를 크게 두지 않는 동갑과 편해질 수 있습니다.`
+      : `동갑은 비슷한 세대의 경험을 나누기 쉽습니다. 다만 지금 사주에서는 그 흐름이 가장 세지는 않습니다.`
+  const youngerFitWhy =
+    age.youngerScore > 0
+      ? `표현을 밖으로 내는 흐름이 있어 표현이 분명한 연하와 초반 만남이 수월할 수 있습니다.`
+      : `표현이 분명한 연하는 초반에 도움이 될 수 있습니다. 다만 지금 사주에서는 그 흐름이 가장 세지는 않습니다.`
   const travelMeet = meetEl === 'water'
-  const stemHanja = STEM_KR.includes(stemKr) ? STEM_HANJA[STEM_KR.indexOf(stemKr)] : ''
   const meetStageLine =
     nowRole === 'meet'
       ? '지금 십 년은 인연이 들어오기 쉬운 시기입니다.'
@@ -1069,225 +1693,160 @@ export function buildLoveDeepPages(
             ? '지금 결혼운은 새 인연을 늘리거나 날짜를 정하기보다 속도를 조절하며 관계를 확인하기 쉬운 쪽에 가깝습니다.'
             : '지금 결혼운은 한 칸으로 단정하지 않고 올해 대화가 열리는 달을 참고하면 됩니다.'
 
-  const part01Body =
-    stemKr === '기'
-      ? [
-          `태어난 날의 일간은 ${stemKr}${stemHanja ? `(${stemHanja})` : ''}입니다. 기는 상대를 편하게 곁에 두는 기운이라 사랑도 거창한 고백보다 챙김과 스킨십으로 보이는 편입니다.`,
-          `썸을 탈 때는 카페에서 마주 앉아도 좋아한다는 말을 잘 꺼내지 않습니다. 두세 번 만나며 상대의 말투와 태도를 보고 손 잡는 것도 상대가 먼저이거나 아주 늦은 편입니다.`,
-          `사귀기로 마음먹으면 태도가 달라집니다. 먼저 다가가고 짧은 플러팅이 늘며 손을 잡거나 거리가 가까워지는 스킨십도 전보다 편해집니다.`,
-          `관계가 깊어지면 상대가 야근한 날 긴 데이트 대신 가까운 곳에서 짧게 만나자고 하거나 지쳐 보일 때 짧은 안부부터 보냅니다. 사랑한다고 길게 말하기보다 상대가 편히 쉴 수 있게 만드는 일이 당신의 사랑 표현입니다.`,
-          `서운해지면 바로 따지지 않고 괜찮은 척합니다. 풀릴 때는 오래 따지는 대화보다 상대가 먼저 물어 주거나 다시 손을 내밀 때 짧은 한 문장으로 그동안의 마음이 나옵니다.`,
-          `헤어질 때도 큰 선언보다 안부와 스킨십이 먼저 줄어듭니다. 상대는 거리가 생긴 건 이미 느꼈을 수 있지만 당신이 괜찮은 척을 해서 바쁜 줄 알았다가 헤어지자는 말이 나오면 그때야 이별로 받아들입니다.`,
-          mbtiBridge,
-        ]
-      : [
-          `태어난 날의 일간은 ${stemKr}${stemHanja ? `(${stemHanja})` : ''}입니다. 일간은 사주에서 나를 가리키는 글자이고 이 리포트에서는 당신이 사랑을 어떻게 시작하고 어떻게 보이는지를 읽는 기준입니다.`,
-          `사랑할 때의 당신은 ${love.image}입니다. 마음이 생기면 ${love.start}.`,
-          `${love.express} 연락할 때는 ${love.contact}.`,
-          partnerGiveFeel(stemKr),
-          sentences(love.skill, `그 태도가 지나치면 ${love.excess}`, love.tired),
-          mbtiBridge,
-        ]
+  const part08Summary = [
+        marriageScan.natal.hiddenOnly ||
+        marriageScan.natal.bondConditions.some((item) => item.code === 'star-not-in-spouse-palace') ||
+        marriageScan.timingGap.present
+          ? '결혼 인연이 없는 것이 아니라 연애와 결혼을 같은 시기에 결정하지 않는 구조입니다. 관계가 생긴 뒤 실제 생활이 맞는지 확인하면서 결혼 여부를 판단하는 편입니다.'
+          : '연애와 결혼을 같은 시기에 결정하지 않습니다. 관계가 생긴 뒤 실제 생활이 맞는지 확인하면서 결혼 여부를 판단하는 편입니다.',
+        '연애, 관계 발전, 결혼 검토 그리고 혼인 결정은 서로 다른 해에 나타날 수 있습니다.',
+        reviewYearNames
+          ? `결혼 이야기를 구체적으로 꺼내기 좋은 시기는 ${reviewYearNames}입니다.`
+          : '',
+        peak
+          ? `결혼을 실제 결정하고 실행하는 조건이 가장 강하게 겹치는 때는 ${peak.startYear}년부터 ${peak.endYear}년입니다. 그때만 결혼할 수 있다는 뜻은 아닙니다.`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
 
-  const part02Body =
-    month && monthBond && month.animal === '돼지'
-      ? [
-          `태어난 달의 월지는 ${pillarCombo(month)}입니다. 이 달의 분위기는 서두르지 않는 사람 사이가 익숙해서 첫 호감도 재촉하지 않는 사람에게 갑니다.`,
-          `소개팅 자리에 앉으면 직업과 연애 조건을 연달아 묻거나 자리에서 바로 다음 약속을 잡자는 사람보다 오늘 이야기에 머무는 사람에게 눈이 갑니다. 대화 사이에 침묵이 있어도 상대가 그 공백을 메우려고 서두르지 않으면 마음이 먼저 열립니다.`,
-          `말의 속도와 질문 방식도 같이 봅니다. 당신의 말이 끝나기 전에 다음 질문을 던지거나 침묵이 생기면 바로 화제를 바꾸는 사람에게는 호감이 잘 안 붙습니다. 맞장구는 치더라도 말을 끝까지 듣고 빈 사이를 재촉하지 않으면 그 대화가 편해서 시선이 더 갑니다.`,
-          `표정이 온화하고 말 속도가 빠르지 않은 인상도 같은 이유로 편합니다. 옷이 과하게 꾸민 티가 적고 자세가 편한 사람에게 시선이 더 오래 갑니다.`,
-          `식사가 끝난 뒤가 더 중요합니다. 사람이 많은 자리에서는 그냥 지나쳤던 상대라도 끝나고 단둘이 걷거나 늦은 시간에 이야기가 길어지면 그때 호감이 붙습니다.`,
-          `집에 돌아온 뒤 첫 연락에서도 내일 뭐 하냐고 재촉하는 말보다 오늘 편했다는 짧은 안부가 더 남습니다. 그 여유가 두 번째, 세 번째 만남에서도 반복되면 다음에 또 보고 싶어져 먼저 연락을 이어 갑니다.`,
-          `직장이나 친구 소개에서도 상대가 서두르지 않으면 첫 대화가 길어지기 쉽습니다. 반대로 첫 만남부터 답을 재촉하는 상대는 인상은 강해 보여도 호감이 잘 안 붙습니다.`,
-        ]
-      : [
-          month
-            ? `태어난 달의 월지는 ${pillarCombo(month)}입니다. 월지는 자라면서 익숙해진 사람 사이 분위기이고 첫 만남에서 누구에게 눈이 가는지를 여기서 읽습니다.`
-            : '태어난 달의 분위기가 첫 만남에서 마음이 움직이는 방향으로 남습니다.',
-          month && monthBond
-            ? `${monthBond.firstMeet} 직장이나 친구 소개에서도 ${monthBond.type}이면 첫 대화가 길어지기 쉽습니다.`
-            : `소개팅 첫 대화에서 ${attractP.personality}인 사람에게 마음이 열리기 쉽습니다.`,
-          `호감이 붙는 때는 ${attractP.trueScene} 그 상황이 두세 번 반복되면 다음에 또 보고 싶어져 연락을 이어 갑니다.`,
-        ]
+  const part01Body = [
+    `사랑할 때의 당신은 ${love.image}입니다. 마음이 생기기 전에는 ${love.start}.`,
+    sentences(`사귀기로 마음먹으면 ${love.express}`, `연락할 때는 ${love.contact}`),
+    partnerGiveFeel(stemKr),
+    love.deepen,
+    sentences(love.skill, `그 태도가 지나치면 ${love.excess}`, love.tired),
+    sentences(love.hurt, '관계가 멀어질 때도 큰 선언보다 이런 태도가 먼저 바뀝니다.'),
+    mbtiBridge,
+  ]
 
-  const loveGiHae = stemKr === '기' && month?.animal === '돼지'
+  const part02Body = [
+    month
+      ? `태어난 달의 흐름은 ${pillarCombo(month)}로 읽힙니다. ${monthBond ? monthBond.grown : '익숙한 사람 사이 분위기'}라 첫 호감도 ${firstType}에게 가기 쉽습니다.`
+      : `첫 만남에서는 ${firstType}에게 마음이 움직이기 쉽습니다.`,
+    monthBond
+      ? `${monthBond.firstMeet} 직장이나 친구 소개에서도 ${monthBond.type}이면 첫 대화가 길어지기 쉽습니다.`
+      : `소개팅 첫 대화에서 ${attractP.personality}인 사람에게 마음이 열리기 쉽습니다.`,
+    `말의 속도와 질문 방식도 같이 봅니다. ${attractP.talk} 그 속도가 맞지 않으면 인상은 강해 보여도 호감이 잘 안 붙습니다.`,
+    `옷차림과 인상은 ${attractP.look} 과하게 꾸민 티보다 그 태도가 편한 사람에게 시선이 더 오래 갑니다.`,
+    `호감이 붙는 때는 ${attractP.trueScene} 식사가 끝난 뒤 단둘이 남거나 집에 돌아온 뒤 짧은 안부가 남으면 두 번째 만남으로 이어지기 쉽습니다.`,
+    `그 여유가 두세 번 반복되면 다음에 또 보고 싶어져 연락을 이어 갑니다. 반대로 첫 만남부터 답을 재촉하는 상대는 ${attractP.clash}`,
+  ]
+
   const part03Body = attractSameAsMatch
     ? [
-        `처음 마음이 가는 사람과 사귄 뒤에도 편한 사람은 같은 방향입니다. 태어난 달에서 읽히는 ${withEunNeun(attractElKr)} 일간 ${stemKr}를 채워 주는 기운과 같아서 유형이 갈리지는 않습니다.`,
-        `같은 유형이어도 소개팅에서 눈에 들어오는 것과 사귄 뒤 세 번째 만남에서 마음이 놓이는 것은 다릅니다. 처음에는 ${firstHook}이 먼저 보이고 만남이 반복되면 ${laterHook}을 보게 됩니다.`,
+        `처음 마음이 가는 사람과 사귄 뒤에도 편한 사람은 같은 방향입니다. 유형이 갈리지는 않아도 소개팅에서 눈에 들어오는 행동과 세 번째 만남에서 마음이 놓이는 행동은 다릅니다.`,
+        `처음에는 ${firstHook}이 먼저 보입니다. 만남이 반복되면 ${laterHook}을 보게 됩니다.`,
         `사귀기로 한 뒤에는 대화가 잘 통해서 고른 그 사람이 답장을 지키는지 약속을 바꾸는지가 갈립니다. 유형이 같아도 반응이 끊기면 오래 가기 어렵습니다.`,
         `일상이 된 뒤에는 ${laterHook}과 있을 때 덜 흔들립니다. ${matchP.clash}`,
+        `첫 대화에서 편했던 이유만 사귄 뒤의 기준으로 가져가면 상대를 잘못 읽습니다. 만남이 반복될 때의 태도를 보면 됩니다.`,
       ]
-    : loveGiHae
-      ? [
-          `이 사주에서는 처음 끌리는 사람과 오래 가는 사람이 다릅니다. 잘못된 것이 아니라 첫 호감과 사귄 뒤에 필요한 태도가 다르기 때문입니다.`,
-          `처음에는 상대가 적극적으로 밀어붙이지 않아도 됩니다. 월지의 ${withEunNeun(attractElKr)} 재촉하지 않고 침묵도 편한 사람에게 눈이 가게 합니다. 소개팅에서 질문을 퍼붓거나 바로 다음 약속을 잡자는 사람보다 오늘 이야기에 머무는 사람이 편해서 호감이 붙습니다.`,
-          `사귄 뒤에는 그 여유만 있는 사람으로는 부족합니다. 일간 기(토)를 채워 주는 ${withEunNeun(matchElKr)} 호감을 숨기지 않는 사람입니다. 톡에 답 하나 오는 정도가 아니라 다음 데이트를 같이 잡고 만나면 표정이 밝고 당신이 먼저만 손을 내밀지 않는 관계입니다.`,
-          `기는 챙김과 스킨십으로 사랑을 보이니 상대도 좋아한다는 티가 나야 오래 갑니다. 처음부터 끝까지 말수가 적고 약속만 미루면 처음의 편함이 거리로 바뀝니다.`,
-          `만남이 반복되면 상대가 데이트 장소를 같이 고르는지 당신이 지쳐 보일 때 먼저 짧게 만나자고 하는지를 보면 됩니다. 침묵은 처음부터 편하지만 사귄 뒤에도 침묵만 있으면 당신이 혼자 챙기는 관계가 됩니다.`,
-          `처음에는 서두르지 않는 사람에게 끌리고 오래 갈 때는 만나면 같이 웃고 다음 약속을 먼저 잡는 사람이 더 편합니다.`,
-        ]
-      : [
-          `이 사주에서는 처음 마음이 가는 사람과 사귄 뒤에도 편한 사람이 다릅니다. 첫 호감을 만드는 기운과 사귄 뒤 마음을 붙이는 기운이 다르기 때문입니다.`,
-          `태어난 달에서 읽히는 ${withEunNeun(attractElKr)} 첫 만남에서 눈이 가는 방향입니다. 일간 ${stemKr}를 채워 주는 ${withEunNeun(matchElKr)} 사귄 뒤 마음이 놓이는 방향입니다.`,
-          `소개팅과 호감이 생기는 단계에서는 ${firstHook}에게 마음이 갑니다. 사귀기 시작하고 만남이 세 번을 넘기면 ${laterHook}과 있을 때 더 편합니다.`,
-          `답이 늦고 약속이 자주 바뀌면 ${matchP.clash} 첫 대화에서 편했던 이유를 사귄 뒤의 기준으로 가져가면 상대를 잘못 읽습니다.`,
-        ]
+    : [
+        `이 사주에서는 처음 끌리는 사람과 오래 가는 사람이 다릅니다. 잘못된 것이 아니라 첫 호감과 사귄 뒤에 필요한 태도가 다르기 때문입니다.`,
+        `처음에는 ${firstHook}에게 마음이 갑니다. ${monthBond ? monthBond.firstMeet : attractP.trueScene}`,
+        `사귄 뒤에는 그 첫인상만 있는 사람으로는 부족합니다. ${laterHook}과 있을 때 마음이 놓입니다. 톡에 답 하나 오는 정도가 아니라 다음 만남을 같이 잡고 당신이 먼저만 손을 내밀지 않는 관계입니다.`,
+        `당신은 ${love.express} 상대도 호감을 숨기지 않아야 오래 갑니다. 처음부터 끝까지 말수가 적고 약속만 미루면 처음의 편함이 거리로 바뀝니다.`,
+        `만남이 반복되면 ${matchP.dating} 답이 늦고 약속이 자주 바뀌면 ${matchP.clash}`,
+        `처음 호감의 기준으로만 고르지 말고 사귄 뒤에 필요한 태도가 보이는지를 같이 보면 됩니다.`,
+      ]
+
+  const legacyPart01: ThemeDeepPage = {
+    page: 1,
+    title: 'PART 01. 나는 사랑할 때 어떤 사람인가',
+    summary: sentences(`사랑할 때의 당신은 ${love.image}입니다`, love.start),
+    visual: {
+      kind: 'facts',
+      items: [
+        { label: '썸을 탈 때', value: love.start },
+        { label: '사귀고 깊어질 때', value: love.express },
+        { label: '서운하거나 멀어질 때', value: love.hurt },
+      ],
+    },
+    body: part01Body,
+  }
+  const legacyPart02: ThemeDeepPage = {
+    page: 2,
+    title: 'PART 02. 나는 어떤 사람에게 처음 끌리는가',
+    summary: monthBond
+      ? `첫 만남에서는 ${monthBond.type}에게 마음이 먼저 갑니다.`
+      : `첫 만남에서는 ${attractP.personality}인 ${partner}에게 눈이 가기 쉽습니다.`,
+    visual: {
+      kind: 'facts',
+      items: [
+        { label: '소개팅에서 눈에 들어오는 사람', value: firstType },
+        { label: '편한 대화', value: monthBond?.firstMeet ?? attractP.talk },
+        { label: '옷차림과 인상', value: attractP.look },
+        { label: '호감이 붙는 때', value: attractP.trueScene },
+      ],
+    },
+    body: part02Body,
+  }
+  const legacyPart03: ThemeDeepPage = {
+    page: 3,
+    title: 'PART 03. 처음 끌리는 사람과 오래 가는 사람은 같은가',
+    summary: typeAnswer,
+    visual: {
+      kind: 'facts',
+      items: [
+        {
+          label: '처음 마음이 가는 사람',
+          value: sentences(firstType, firstHook),
+        },
+        {
+          label: '사귄 뒤에도 편한 사람',
+          value: sentences(matchP.personality, laterHook),
+        },
+        {
+          label: '결론',
+          value: attractSameAsMatch
+            ? '유형은 같습니다. 보는 행동이 단계마다 바뀝니다.'
+            : '처음 마음이 가는 사람과 사귄 뒤에도 편한 사람은 다릅니다.',
+        },
+      ],
+    },
+    body: part03Body,
+  }
+  const counselParts = buildLoveCounselParts1to3(result, callerName, gender, marriageScan, hourUnknown)
 
   return [
-    {
-      page: 1,
-      title: 'PART 01. 나는 사랑할 때 어떤 사람인가',
-      summary:
-        stemKr === '기'
-          ? '썸에서는 천천히 보고 마음을 정하면 챙김과 스킨십으로 사랑을 보입니다. 서운하면 말이 아니라 온도와 거리가 먼저 바뀝니다.'
-          : sentences(`사랑할 때의 당신은 ${love.image}입니다`, love.start),
-      visual: {
-        kind: 'facts',
-        items:
-          stemKr === '기'
-            ? [
-                { label: '썸을 탈 때', value: '좋아해도 말은 늦게 하고 상대를 오래 봅니다' },
-                { label: '사귀고 깊어질 때', value: '플러팅, 스킨십, 짧은 안부로 사랑을 보입니다' },
-                {
-                  label: '서운하거나 멀어질 때',
-                  value: '바로 따지지 않고 온도가 먼저 떨어집니다. 말은 늦게 나옵니다',
-                },
-              ]
-            : [
-                { label: '관계를 여는 태도', value: love.image },
-                { label: '잘 되는 점', value: love.skill },
-                { label: '과해지기 쉬운 점', value: sentences(love.excess, love.tired) },
-              ],
-      },
-      body: part01Body,
-    },
-    {
-      page: 2,
-      title: 'PART 02. 나는 어떤 사람에게 처음 끌리는가',
-      summary: monthBond
-        ? `첫 만남에서는 ${monthBond.type}에게 마음이 먼저 갑니다.`
-        : `첫 만남에서는 ${attractP.personality}인 ${partner}에게 눈이 가기 쉽습니다.`,
-      visual: {
-        kind: 'facts',
-        items:
-          monthBond && month?.animal === '돼지'
-            ? [
-                { label: '소개팅에서 눈에 들어오는 사람', value: '질문을 퍼붓지 않고 침묵도 편한 사람' },
-                { label: '편한 대화', value: '말을 끝까지 듣고 빈 사이를 재촉하지 않는 사람' },
-                { label: '옷차림과 인상', value: attractP.look },
-                { label: '호감이 붙는 때', value: '단둘이 남거나 늦은 시간에 이야기가 길어질 때' },
-              ]
-            : [
-                { label: '소개팅에서 눈에 들어오는 사람', value: firstType },
-                { label: '옷차림과 인상', value: attractP.look },
-                { label: '호감이 붙는 때', value: attractP.trueScene },
-              ],
-      },
-      body: part02Body,
-    },
-    {
-      page: 3,
-      title: 'PART 03. 처음 끌리는 사람과 오래 가는 사람은 같은가',
-      summary: loveGiHae
-        ? '처음에는 상대가 강하게 다가오지 않아도 됩니다. 사귄 뒤에는 호감을 숨기지 않고 데이트를 같이 만드는 사람이 더 편합니다.'
-        : typeAnswer,
-      visual: {
-        kind: 'facts',
-        items: loveGiHae
-          ? [
-              { label: '처음 마음이 가는 사람', value: '재촉하지 않고 침묵도 편한 사람' },
-              { label: '사귄 뒤에도 편한 사람', value: '좋아한다는 티가 나고 다음 데이트를 같이 잡는 사람' },
-              { label: '결론', value: '처음 끌리는 사람과 오래 편한 사람은 다릅니다' },
-            ]
-          : [
-              {
-                label: '처음 마음이 가는 사람',
-                value: sentences(firstType, firstHook),
-              },
-              {
-                label: '사귄 뒤에도 편한 사람',
-                value: sentences(matchP.personality, laterHook),
-              },
-              {
-                label: '결론',
-                value: attractSameAsMatch
-                  ? '유형은 같습니다. 보는 행동이 단계마다 바뀝니다.'
-                  : '처음 마음이 가는 사람과 사귄 뒤에도 편한 사람은 다릅니다.',
-              },
-            ],
-      },
-      body: part03Body,
-    },
+    counselParts?.[0] ?? legacyPart01,
+    counselParts?.[1] ?? legacyPart02,
+    counselParts?.[2] ?? legacyPart03,
     {
       page: 4,
       title: 'PART 04. 미래 배우자는 어떤 사람인가',
-      summary: loveGiHae
-        ? '당신은 손으로 사랑하고 상대는 말로 확인합니다. 결혼하면 그 차이가 매일 저녁에 나옵니다. 반응이 끊기면 상대가 먼저 흔들리고 당신은 더 입을 닫기 쉽습니다.'
-        : sentences(
-            `가까이 올 사람은 ${spouseP.personality}으로 읽힙니다`,
-            spouseMatchesFit
-              ? '사귄 뒤에도 편한 방향과 같은 쪽입니다'
-              : '사귄 뒤에도 편한 방향과 배우자자리에서 읽히는 태도가 조금 다를 수 있습니다',
-          ),
+      summary: sentences(
+        `가까이 올 사람은 ${portraitP.personality}으로 읽힙니다`,
+        spouseMatchesFit
+          ? '사귄 뒤에도 편한 방향과 같은 쪽입니다'
+          : '사귄 뒤에도 편한 방향과 배우자자리에서 읽히는 태도가 조금 다를 수 있습니다',
+      ),
       visual: {
         kind: 'facts',
-        items: loveGiHae
-          ? [
-              {
-                label: '사귈 때 상대',
-                value: '좋아한다는 티가 나고 다음 어디 갈지를 같이 정하자고 합니다',
-              },
-              {
-                label: '결혼 후 상대',
-                value: '퇴근하면 오늘을 묻고 둘이 밥 먹는데 말이 없으면 먼저 이야기를 꺼냅니다',
-              },
-              {
-                label: '당신과 맞을 때',
-                value: '상대가 오늘을 물으면서도 설거지 한 가지를 받거나 쉬자고 먼저 할 때입니다',
-              },
-              {
-                label: '결론',
-                value: '당신은 손으로 사랑하고 상대는 말로 확인합니다. 그 차이가 매일 저녁에 쌓이면 거리가 됩니다',
-              },
-            ]
-          : [
-              { label: '관계에서 하는 행동', value: spouseP.dating },
-              { label: '감정 표현', value: spouseP.emotion },
-              { label: '연락과 약속', value: spouseP.duty },
-              { label: '일과 돈', value: sentences(spouseP.workWay, spouseP.moneyWay) },
-              { label: '갈등과 가족', value: sentences(spouseP.conflict, spouseP.family) },
-            ],
+        items: [
+          { label: '관계에서 하는 행동', value: portraitP.dating },
+          { label: '감정 표현', value: portraitP.emotion },
+          { label: '연락과 약속', value: portraitP.duty },
+          { label: '일과 쉬는 날', value: sentences(portraitP.workWay, portraitP.living) },
+          { label: '당신과', value: sentences(love.express, portraitP.emotion) },
+        ],
       },
-      body: loveGiHae
-        ? [
-            `배우자는 오래 편한 그 사람입니다. 재촉하지 않는 첫 호감과는 다릅니다.`,
-            `사귈 때는 주말 데이트와 다음 약속이면 버팁니다. 상대는 좋아한다는 티를 내고 당신은 챙김과 스킨십으로 받습니다. 사랑한다는 말을 못 하는 사람이 아니라 말과 표정과 다음 약속으로 같이 보여 줍니다. 괜찮은 척하며 말이 없으면 상대가 식었다고 읽는 것도 사귈 때부터 있습니다.`,
-            `결혼을 하면 그 확인이 주말이 아니라 매일 필요합니다. 상대는 퇴근해서 오늘을 묻고 밥 먹으면서도 말을 섞으려 합니다. 같이 있는데 말이 없으면 혼자 먹는 기분이 되기 때문입니다.`,
-            `당신은 지치면 짧은 안부만 하고 손을 잡습니다. 상대는 그 손을 마음으로 받으면서도 입이 닫혀 있으면 아직 혼자라고 느낍니다. 며칠이 가면 상대는 얼굴에 섭섭함을 냅니다. 당신은 아직 말할 때가 아닌데 싸움이 됐다고 느껴 더 입을 닫습니다. 사랑이 없어서가 아니라 확인하는 방식이 달라서 거리가 생깁니다.`,
-            `집안일에서도 당신은 먼저 챙기고 상대는 말로 확인하려 합니다. 상대가 지친 걸 알아채고 설거지를 받거나 쉬자고 하면 맞습니다. 오늘 기분만 캐묻고 손은 안 보태면 당신은 말한 보람이 없다고 느낍니다.`,
-            `주말에 상대는 나가서 기분 전환하자고 하기 쉽고 당신은 집에서 짧게 쉬고 싶습니다. 돈이 빠듯할 때도 상대는 그 이야기를 그날 하고 싶어 하고 당신은 혼자 숫자를 봅니다. 같이 말하지 않으면 상대는 끼지 못했다고 읽습니다.`,
-            `부모님 댁이 어색하면 상대가 먼저 말을 건넵니다. 당신이 천천히 보고 싶을 때는 숨이 막힐 수 있고 당신이 지쳐 있으면 상대가 먼저 나가자고 해서 편해지기도 합니다.`,
-          ]
-        : [
-            spouseMark.length
-              ? gender === 'female'
-                ? `배우자자리(${spouseSeat})에 관성 글자가 놓여 있습니다. 관성은 책임과 기준을 가리키는 기운입니다. 이 리포트에서는 가까이 올 ${partner}가 관계에서 어떤 태도를 보이는지를 읽는 데 사용합니다. 얼굴을 찍는 글자가 아닙니다.`
-                : `배우자자리(${spouseSeat})에 재성 글자가 놓여 있습니다. 재성은 현실과 생활의 자원을 가리키는 기운입니다. 이 리포트에서는 가까이 올 ${partner}가 관계에서 어떤 태도를 보이는지를 읽는 데 사용합니다. 얼굴을 찍는 글자가 아닙니다.`
-              : '배우자자리가 비어 있어도 인연이 없다는 뜻은 아닙니다. 일간과 이어지는 오행으로 태도를 그립니다.',
-            spouseMatchesFit
-              ? `사귄 뒤 만남이 반복될 때 편한 방향도 ${matchP.personality}입니다. 배우자자리에서 읽히는 태도 역시 ${spouseP.personality}으로 같은 쪽을 가리킵니다. ${ageTone}입니다.`
-              : `사귄 뒤 만남이 반복될 때 편한 방향은 ${matchP.personality}입니다. 배우자자리에서는 ${spouseP.personality}이 더 또렷합니다. 썸에서 대화가 잘 통한 사람과 결혼을 이야기하는 자리에서 마주치는 사람이 조금 다를 수 있습니다. ${ageTone}입니다.`,
-            `생활비가 흔들리면 애정 표현이 있어도 마음이 먼저 닫히기 쉽습니다. 양가 약속이 날짜 없이 잡히면 식탁에서 갈등이 먼저 납니다.`,
-            `당신과 맞물리는 지점은 ${spouseP.fit} ${love.expect}. 부딪히기 쉬운 지점은 ${spouseP.clash}.`,
-            `${spouseP.jobs}처럼 사람이나 구조를 다루는 일과 인연이 있을 수 있습니다. 반드시 그 직업이라는 뜻은 아닙니다.`,
-          ],
+      body: [
+        `가까이 올 사람은 ${portraitP.personality}입니다. ${portraitP.emotion} 얼굴을 맞힌다는 뜻이 아니라 관계에서 보이는 태도입니다.`,
+        `${portraitP.talk} ${portraitP.dating}`,
+        `${portraitP.jobs}처럼 사람이나 구조를 다루는 일과 인연이 있을 수 있습니다. 반드시 그 직업이라는 뜻은 아닙니다. 쉬는 날의 리듬은 ${portraitP.living}`,
+        spouseMatchesFit
+          ? `사귄 뒤 만남이 반복될 때 편한 방향도 ${matchP.personality}입니다. ${ageTone}입니다.`
+          : `사귄 뒤 만남이 반복될 때 편한 방향은 ${matchP.personality}입니다. 배우자자리에서는 ${spouseP.personality}이 더 또렷할 수 있습니다. 썸에서 편했던 사람과 결혼을 이야기하는 자리에서 마주치는 사람이 조금 다를 수 있습니다. ${ageTone}입니다.`,
+        `당신은 ${love.express} 그 사람은 ${portraitP.emotion} 당신이 지쳐서 말이 줄어들면 그 사람은 ${portraitP.clash}`,
+        `당신과 맞물리는 지점은 ${portraitP.fit} ${love.expect} 부딪히기 쉬운 지점은 ${portraitP.clash} 저녁 이야기와 주말 하루를 같이 정하면 그 차이가 싸움이 되지 않고 맞춰 가기 쉽습니다.`,
+      ],
     },
     {
       page: 5,
       title: 'PART 05. 미래 배우자의 외적인 분위기',
       summary: sentences(
-        `이미지는 ${spouseP.personality}인 태도를 한국과 동아시아권의 실사 인상으로 옮긴 참고 자료입니다`,
+        `이미지는 ${portraitP.personality}인 태도를 한국과 동아시아권의 실사 인상으로 옮긴 참고 자료입니다`,
         ageTone,
       ),
       visual: {
@@ -1295,12 +1854,12 @@ export function buildLoveDeepPages(
         src: portraitSrc,
         alt: '사주에서 읽히는 배우자 분위기의 실사 표현',
         caption:
-          '사주에서 읽히는 배우자의 성향과 분위기 그리고 스타일을 하나의 실사 인물 이미지로 시각화한 참고 이미지입니다. 실제 얼굴을 예측했거나 이 사람이 반드시 배우자가 된다는 뜻이 아닙니다.',
+          '사주에서 읽히는 분위기와 스타일을 참고 이미지로 그린 것입니다. 실제 만남에서 이런 인상을 떠올려 보시면 됩니다.',
       },
       body: [
-        `이미지를 고른 기준은 ${spouseP.personality}입니다. 실제 미래 배우자의 얼굴을 맞힌 사진이 아닙니다.`,
-        `얼굴 인상은 ${spouseP.look}. 헤어스타일은 ${spouseP.hairStyle}입니다. 옷차림은 ${spouseP.clothing}입니다.`,
-        `표정과 전체 분위기는 ${spouseP.photoMood}.`,
+        `이미지를 고른 기준은 ${portraitP.personality}입니다. 실제 미래 배우자의 얼굴을 맞힌 사진이 아닙니다.`,
+        `얼굴 인상은 ${portraitP.look} 헤어스타일은 ${portraitP.hairStyle}입니다. 옷차림은 ${portraitP.clothing}입니다.`,
+        `표정과 전체 분위기는 ${portraitP.photoMood}`,
         `연령대의 분위기는 ${ageTone}입니다. 몇 살로 보인다는 예측이 아니라 관계에서 느껴지는 성숙도의 인상입니다.`,
         travelMeet
           ? '이동이 있는 만남이 열릴 수는 있습니다. 그 경우에도 국적이 외국인으로 정해진다는 뜻은 아니며 이미지는 한국과 동아시아권 인상으로 맞춰 두었습니다.'
@@ -1311,262 +1870,266 @@ export function buildLoveDeepPages(
       page: 6,
       title: 'PART 06. 연상·동갑·연하 중 어떤 관계가 맞는가',
       summary: age.close
-        ? '이 사주에서 중요한 것은 실제 나이 차이보다 상대의 성숙도와 관계에서 보여주는 태도입니다.'
-        : sentences(age.lean, '실제 몇 살인지가 아니라 성숙도와 관계 태도의 경향입니다'),
+        ? '연상, 동갑, 연하 가운데 하나를 나이만으로 고르지는 않습니다. 자기 생활을 스스로 책임지고 관계에서도 자기 몫을 하는 상대가 먼저입니다.'
+        : age.key === 'older'
+          ? '연상, 동갑, 연하 가운데서는 연상 쪽이 가장 안정적으로 맞는 편입니다. 나이가 많아서가 아니라 상대의 책임감과 안정감을 중요하게 보는 성향이 이 사주에서 더 뚜렷하기 때문입니다.'
+          : age.key === 'younger'
+            ? '연하는 표현이 분명하면 초반 만남이 수월할 수 있습니다. 다만 상대가 자기 생활을 스스로 책임지는지를 함께 봐야 합니다.'
+            : '동갑은 위아래를 크게 두지 않아 편하게 가까워질 수 있습니다. 다만 상대도 호감을 말과 행동으로 보이지 않으면 만남이 쉽게 멈춥니다.',
       visual: {
         kind: 'facts',
         items: [
           {
             label: `연상 ${partner}`,
             value: [
-              olderFitWhy,
-              '이미 생활을 겪어 본 안정감을 얻기 쉽습니다.',
-              '상대를 부모처럼 기대하거나 책임감 없는 연상이면 실망이 커집니다.',
+              `${olderFitWhy} 나이가 많아서 맞는 것이 아니라 자기 생활을 스스로 책임지는 상대가 필요할 때 연상 쪽이 더 안정적으로 읽힙니다.`,
+              '나이를 믿고 맡겼는데 약속을 자주 바꾸면 당신이 일정과 결정을 대신 맡게 됩니다.',
             ].join(' | '),
           },
           {
             label: `동갑 ${partner}`,
             value: [
-              sameFitWhy,
-              '설명을 덜 해도 속도가 맞기 쉽습니다.',
-              '누가 다음 약속을 잡을지 나누지 못하면 같은 나이여도 부딪힙니다.',
+              `${sameFitWhy} 비슷한 세대의 경험을 나누고 위아래를 크게 두지 않아 친구처럼 시작될 수 있습니다. 모든 동갑이 그런 것은 아닙니다.`,
+              '편하게 가까워질 수 있어도 둘 다 마음을 잘 보이지 않으면 만남이 쉽게 멈춥니다. 당신이 연락하고 약속을 잡는 일만 계속하면 어느 순간 혼자 관계를 끌고 가는 느낌이 됩니다. 동갑을 볼 때는 상대도 만나고 싶다는 마음을 말하고 다음을 같이 이어가려는 행동이 나오는지가 중요합니다.',
             ].join(' | '),
           },
           {
             label: `연하 ${partner}`,
             value: [
-              youngerFitWhy,
-              '새 이야깃거리가 살아 있어 숨이 트이기 쉽습니다.',
-              '당신이 앞장서기만 하면 책임이 한쪽으로 몰립니다.',
+              `${youngerFitWhy} 표현이 분명하면 당신이 마음을 여는 데 도움이 될 수 있습니다.`,
+              '다만 상대의 일정까지 당신이 맞추고 생활의 불편을 대신 해결하면 금방 지칩니다. 연하를 볼 때는 상대가 자기 일정과 생활을 스스로 관리하고 관계에서도 자기 몫을 하는지가 중요합니다.',
             ].join(' | '),
           },
         ],
       },
       body: [
-        '나이를 몇 살로 계산한 결과가 아닙니다. 관성, 인성, 비겁, 식상 글자가 얼마나 드러나는지로 경향만 봅니다. 관성은 책임과 기준입니다. 인성은 배움과 버팀입니다. 비겁은 비슷한 속도와 역할을 나누는 기운입니다. 식상은 표현과 새 일을 밖으로 내는 기운입니다.',
-        `연상이 잘 맞는 경우는 ${matchP.personality}이면서 말한 시간을 지키는 태도를 가졌을 때입니다. 주의할 점은 나이를 믿고 맡겼는데 상대가 약속을 자주 바꾸면 배신감이 더 크게 온다는 점입니다.`,
-        `동갑이 잘 맞는 경우는 ${love.image}인 당신과 역할을 말로 나누는 사람일 때입니다. 주의할 점은 누가 다음 약속을 잡을지 나누지 못하면 서로 미루다 관계가 멈춘다는 점입니다.`,
-        `연하가 잘 맞는 경우는 자기 일정을 혼자 관리하고 ${matchP.living}인 태도를 가졌을 때입니다. 주의할 점은 당신이 앞장서면 책임이 한쪽으로 몰린다는 점입니다.`,
+        `${love.start} 마음을 연 뒤에는 ${love.express}`,
+        `${love.deepen} ${love.household}`,
         age.close
-          ? '세 경향이 크게 갈리지 않습니다. 연상이든 동갑이든 연하든 말한 시간을 지키는 성숙도가 먼저입니다.'
-          : sentences(`전체로 보면 ${age.lean}`, `나이와 관계없이 ${ageTone}과 관계가 안정되기 쉽습니다`),
+          ? '상대를 좋아하면 당신이 먼저 움직이기 쉬우니 상대도 자기 생활을 스스로 책임져야 합니다. 이 사주에서는 연상, 동갑, 연하 가운데 한 나이가 압도적으로 맞다고 단정하지는 않습니다.'
+          : age.key === 'older'
+            ? `${olderFitWhy} 상대를 좋아하면 당신이 먼저 움직이기 쉬우니 상대도 자기 생활을 스스로 책임져야 합니다.`
+            : age.key === 'younger'
+              ? '상대를 좋아하면 당신이 먼저 움직이기 쉬우니 상대도 자기 생활을 스스로 책임져야 합니다. 표현이 분명한 연하는 초반 만남이 수월할 수 있습니다. 그때도 상대가 자기 일정과 생활을 스스로 관리하고 관계에서도 자기 몫을 하는지가 중요합니다.'
+              : '상대를 좋아하면 당신이 먼저 움직이기 쉬우니 상대도 자기 생활을 스스로 책임져야 합니다. 동갑은 위아래를 크게 두지 않아 편하게 가까워질 수 있지만 상대도 만나고 싶다는 마음을 말하고 다음을 같이 이어가야 만남이 계속됩니다.',
+        '볼 것은 몇 살이 아닙니다. 연상은 자기 생활을 스스로 책임질 때 편하고 동갑은 상대도 호감을 말과 행동으로 보여 줘야 만남이 이어지며 연하는 표현이 분명해도 상대가 자기 일정과 생활을 스스로 관리해야 당신이 그 일까지 맡지 않습니다.',
+        '몇 살 위인지 아래인지보다 자기 생활을 스스로 책임지고 관계에서도 자기 몫을 하는지가 중요합니다. 말한 시간을 지키고 다음 만남을 같이 이어가는 상대여야 당신이 연 마음이 오래 갑니다.',
       ],
     },
     {
       page: 7,
       title: 'PART 07. 어떤 상황에서 인연을 만날 가능성이 있는가',
-      summary: meetP.paths,
+      summary: meetEl === 'earth'
+          ? '몇 번 얼굴을 본 뒤에야 마음이 가는 편입니다. 한 번의 강한 인상보다 다시 마주치며 대화를 나눌 수 있는 연결에서 인연이 시작되기 쉽습니다. 관계가 움직이는 때는 상대도 약속을 행동으로 지킬 때입니다.'
+          : meetEl === 'metal'
+            ? '태도와 말이 분명한 상대에게 마음이 가기 쉽습니다. 일이나 배움을 나누다 사람이 보이는 연결에서 인연이 시작되기 쉽습니다. 관계가 움직이는 때는 말한 것과 행동이 같을 때입니다.'
+            : meetEl === 'wood'
+              ? '같은 관심을 나누며 다음을 같이 정하는 상대에게 마음이 가기 쉽습니다. 한 번 보고 끝나지 않고 다음 만남이 자연스럽게 잡히는 연결에서 인연이 시작되기 쉽습니다.'
+              : meetEl === 'fire'
+                ? '같이 있는 자리에서 대화가 이어지는 상대에게 마음이 가기 쉽습니다. 다만 분위기만 보고 고르지 말고 만남을 한 번으로 끝내지 않는지를 봐야 합니다.'
+                : '처음 본 자리에서 속을 다 열기보다 다시 이야기가 이어질 때 마음이 가기 쉽습니다. 한 번에 끝나는 만남보다 다시 연락하고 다시 보게 되는 연결이 가깝습니다.',
       visual: {
         kind: 'facts',
         items: [
-          { label: '눈에 들어오는 사람', value: meetP.talk },
-          { label: '대화가 시작되는 계기', value: meetP.trueScene },
-          { label: '관계가 기울기 쉬운 장면', value: meetP.dating },
-        ],
+              {
+                label: '눈에 들어오는 사람',
+                value:
+                  meetEl === 'earth'
+                    ? '몇 번 만나도 말을 쉽게 바꾸지 않고 약속을 행동으로 보여주는 사람입니다. 큰 선언보다 시간을 맞추는 태도가 눈에 들어옵니다.'
+                    : meetEl === 'metal'
+                      ? '할 말과 못 할 말을 분명히 하고 시간을 지키는 사람입니다. 태도가 흐리지 않은 상대가 눈에 들어옵니다.'
+                      : meetEl === 'wood'
+                        ? '같은 관심을 나누고 다음 만남을 같이 정하려는 사람입니다. 혼자가 아니라 당신과 다음을 맞추는 태도가 눈에 들어옵니다.'
+                        : meetEl === 'fire'
+                          ? '기분을 숨기지 않고 대화를 이어가는 사람입니다. 자리를 피하지 않고 당신과 이야기를 같이 만드는 태도가 눈에 들어옵니다.'
+                          : '처음부터 속을 다 보이지는 않아도 대화를 끊지 않고 이어가는 사람입니다. 침묵을 거리 두기로 키우지 않는 태도가 눈에 들어옵니다.',
+              },
+              {
+                label: '대화가 시작되는 계기',
+                value:
+                  meetEl === 'earth'
+                    ? '한 번 보고 끝나지 않고 같은 생활에서 다시 마주치거나 지인을 통해 알게 될 때 대화가 시작되기 쉽습니다.'
+                    : meetEl === 'metal'
+                      ? '일이나 배움을 나누다 태도가 보일 때 사적인 대화로 이어지기 쉽습니다. 처음 보는 자리에서 바로 마음을 정하기보다 함께한 일이 쌓인 뒤에 이야기가 붙습니다.'
+                      : meetEl === 'wood'
+                        ? '같은 관심사를 나누다 다음을 같이 정하게 될 때 대화가 시작되기 쉽습니다. 한 번의 소개보다 함께 준비하는 연결이 가깝습니다.'
+                        : meetEl === 'fire'
+                          ? '같이 있는 자리에서 이야기가 오갈 때 대화가 시작되기 쉽습니다. 다만 그 자리의 분위기만으로 호감을 단정하지는 않습니다.'
+                          : '한 번 스쳐 간 뒤 다시 연락하거나 다시 보게 될 때 대화가 시작되기 쉽습니다. 처음 본 자리에서 바로 속을 열기보다 이야기가 한 번 더 이어질 때 가까워집니다.',
+              },
+              {
+                label: '관계가 깊어지는 순간',
+                value:
+                  meetEl === 'earth'
+                    ? '상대도 말한 시간을 지키고 다음 만남을 같이 이어가려는 행동이 보일 때입니다. 한 번의 만남으로 끝내지 않고 약속을 반복해서 지킬 때 관계가 움직입니다.'
+                    : meetEl === 'metal'
+                      ? '상대도 말한 것과 행동이 같고 다음을 분명히 정할 때입니다. 성의 없는 즉흥보다 시간을 지키는 태도가 호감을 가릅니다.'
+                      : meetEl === 'wood'
+                        ? '상대도 다음 만남을 같이 정하고 준비한 말을 지킬 때입니다. 혼자 계획을 밀지 않고 당신과 다음을 맞출 때 관계가 움직입니다.'
+                        : meetEl === 'fire'
+                          ? '상대도 먼저 연락하고 이전 대화를 기억해 다시 물으며 만남을 한 번으로 끝내지 않을 때입니다. 분위기만 좋을 때가 아니라 관심이 행동으로 남을 때 관계가 움직입니다.'
+                          : '상대도 대화를 이어가고 다시 만나려는 행동이 보일 때입니다. 침묵이 길어져도 관심을 거두지 않고 다음을 같이 정할 때 관계가 움직입니다.',
+              },
+            ],
       },
-      body: loveGiHae
-        ? [
-            '인연은 낯선 클럽보다 지인 소개, 직장 근처 카페, 끝나고 걷는 길처럼 이야기가 천천히 길어지는 자리에서 열리기 쉽습니다.',
-            '그 자리에서 질문을 퍼붓지 않는 사람이 눈에 들어오고 단둘이 남거나 늦은 시간에 대화가 이어질 때 관계가 기울기 시작합니다.',
-            travelMeet
-              ? '출장이나 온라인 대화처럼 이동이 있는 자리에서 인연이 열릴 수는 있습니다. 국적이 외국인으로 정해진다는 뜻은 아닙니다.'
-              : '해외 인연이 이 사주에서 먼저 읽히지는 않습니다. 이미 아는 사람의 소개나 반복해서 마주치는 자리가 더 가깝습니다.',
-          ]
-        : [
-            output.length
-              ? `식상 글자가 있습니다. 식상은 표현과 바깥 활동입니다. 그래서 ${meetP.meet}처럼 사람이 움직이고 말이 오가는 자리에서 인연이 열리기 쉽습니다.`
-              : `식상이 두드러지지는 않아도 월지의 분위기에서 ${meetP.meet} 쪽이 가깝습니다.`,
-            meetP.meetStory,
-            `그 자리에서 ${meetP.talk}인 사람이 눈에 들어옵니다. ${meetP.trueScene}. 관계가 진전되는 때는 ${meetP.dating}.`,
-            travelMeet
-              ? '출장, 여행, 온라인 대화처럼 이동이 있는 자리에서 인연이 열릴 수 있습니다. 다른 지역에서 만난 사람일 수는 있어도 국적이 외국인으로 정해진다는 뜻은 아닙니다.'
-              : '해외 인연이나 다른 문화권이 이 사주에서 먼저 읽히지는 않습니다. 지인 소개, 직장, 취미, 기존 인간관계의 확장 쪽이 더 가깝습니다.',
-          ],
+      body: [
+        `${love.start} 마음을 연 뒤에는 ${love.express}`,
+        attractP.meetStory,
+        meetEl === 'earth'
+          ? '눈에 들어오는 상대는 말을 쉽게 바꾸지 않고 시간을 맞추는 사람입니다. 큰 고백보다 약속을 지키는 행동이 호감으로 읽힙니다.'
+          : meetEl === 'metal'
+            ? '눈에 들어오는 상대는 할 말을 분명히 하고 시간을 지키는 사람입니다. 태도가 흐린 상대는 호감이 붙기 전에 거리가 생깁니다.'
+            : meetEl === 'wood'
+              ? '눈에 들어오는 상대는 같은 관심을 나누고 다음을 당신과 같이 정하려는 사람입니다. 혼자 계획을 밀지 않는 태도가 호감으로 읽힙니다.'
+              : meetEl === 'fire'
+                ? '눈에 들어오는 상대는 기분을 숨기지 않고 대화를 같이 만드는 사람입니다. 자리를 자주 피하면 관심이 없다고 읽기 쉽습니다.'
+                : '눈에 들어오는 상대는 대화를 끊지 않고 이어가는 사람입니다. 침묵을 거절로 키우지 않는 태도가 호감으로 읽힙니다.',
+        '관계가 실제로 움직이려면 당신만 호감을 키워서는 부족합니다. 상대도 연락을 이어가고 다음 만남을 같이 정하며 이전 대화를 기억해 다시 묻는 행동이 있어야 합니다. 호감을 말뿐 아니라 약속을 지키는 일로 보여 줄 때 연애로 이어지기 쉽습니다.',
+        '찾을 것은 특별한 장소가 아닙니다. 자연스럽게 대화를 시작하고 한 번 더 만날 기회가 있는 관계입니다. 그 안에서 상대도 자기 몫으로 만남을 이어가는지가 인연을 가릅니다.',
+      ],
     },
     {
       page: 8,
       title: 'PART 08. 결혼운이 강해지는 시기는 언제인가',
-      summary: nowMarriageState,
+      summary: part08Summary,
       visual: daYun
         ? {
             kind: 'facts',
             items: [
               { label: '지금 십 년', value: daYunName },
               { label: '해당 나이', value: `${daYun.startAge}세부터 ${daYun.endAge}세` },
-              { label: '이번 구간의 역할', value: nowPortrait?.label ?? '관계를 확인하는 구간' },
-              { label: '가까운 구체화 시기', value: marryCard },
+              {
+                label: '이번 구간의 역할',
+                value: nowPhase.line,
+              },
+              { label: '결혼 이야기를 구체적으로 꺼내기 좋은 시기', value: marryCard },
             ],
           }
         : undefined,
       highlights: monthNotes,
-      body: [
-        daYun && nowPortrait
-          ? `${daYun.startYear}년부터 ${daYun.endYear}년(${daYun.startAge}세부터 ${daYun.endAge}세)은 ${nowPortrait.label}입니다. ${nowPortrait.headline} ${nowPortrait.detail}`
-          : '현재 십 년을 한 칸으로 단정하지는 않습니다.',
-        yearAsk.air,
-        yearAsk.scene,
-        nowRole === 'meet'
-          ? '새로운 인연이 들어오기 쉬운 시기입니다. 전부를 맡기기보다 두세 번 만나 답장과 약속이 맞는지 보면 됩니다.'
-          : nowRole === 'deepen' || nowRole === 'tend'
-            ? '이미 있는 관계가 깊어지기 쉬운 시기입니다. 새 사람보다 지금 가까운 사람과 서운한 점을 말로 푸는 흐름입니다.'
-            : nowRole === 'settle' || nowRole === 'sync'
-              ? loveFocus === 'dating' || loveFocus === 'considering' || loveFocus === 'married'
-                ? '기존 관계가 결혼으로 구체화되기 쉬운 시기입니다. 동거, 상견례, 혼인 일정처럼 다음 단계를 말로 맞추기 쉽습니다. 결혼한다 안 한다를 한날로 찍지는 않습니다.'
-                : '관계를 결혼으로 구체화하기 쉬운 시기입니다. 날짜를 한날로 찍지는 않습니다.'
-              : '결혼을 서두르기보다 관계를 확인해야 하는 시기에 가깝습니다. 억지로 시기를 만들지 않습니다.',
-        datingNowLine,
-        seun
-          ? sentences(`${seun.year}년의 달은 그 한 해 안에서만 참고합니다`, ...monthNotes)
-          : '올해를 특정하지 못해 월 단위는 참고만 합니다.',
-        ...upcomingLines,
-        ...(reunionNote ? [reunionNote] : []),
-      ],
+      body: part08Body,
     },
     {
       page: 9,
       title: 'PART 09. 실제로 그 사람을 만났을 때 무엇을 보면 되는가',
-      summary: '눈앞에서 확인할 행동을 만남 순서대로 적었습니다. 성격 인상보다 연락, 약속, 갈등에서의 태도를 보면 됩니다.',
+      summary:
+        '배우자가 될 수 있는 사람은 첫인상의 자극보다 만남이 이어질 때 보이는 행동에서 드러납니다. 대화가 이어지는지 약속을 지키는지 서운함을 말했을 때 태도가 바뀌는지를 보면 됩니다.',
       visual: {
         kind: 'facts',
         items: [
-          { label: '첫 만남', value: attractP.talk },
-          { label: '두세 번째 만남', value: matchP.duty },
-          { label: '연락', value: love.contact },
-          { label: '약속', value: love.checkPromise },
+          { label: '첫 만남', value: love.checkTune },
+          { label: '두세 번째 만남', value: love.checkPromise },
+          { label: '연락', value: '바쁜 날을 기억해 먼저 묻고 다음 만남을 이어가는지' },
+          { label: '약속', value: '만날 날짜를 제안하고 정한 시간을 지키는지' },
           { label: '갈등', value: love.checkConflict },
         ],
       },
-      body: loveGiHae
-        ? [
-            '첫 만남에서는 질문을 퍼붓는지와 침묵을 재촉하는지만 보면 됩니다. 호감이 있어도 그 자리에서 결혼을 가늠할 필요는 없습니다.',
-            '두 번째나 세 번째 만남에서는 당신이 다가간 만큼 짧은 안부나 스킨십이 돌아오는지를 봅니다.',
-            '연락에서는 긴 고백보다 지쳐 보일 때 짧은 안부가 오는지가 갈립니다. 갈등 날에는 당신이 괜찮다고 했을 때 상대가 그걸 진짜로 믿어 버리는지를 봅니다.',
-            '서운함을 바로 말하지 않는 당신은 상대가 먼저 한 문장 물어 주는지가 오래 가는 기준이 됩니다.',
-          ]
-        : [
-            `소개팅이나 첫 식사에서는 ${attractP.talk}인지를 보면 됩니다. 호감이 있어도 그 자리에서 결혼을 가늠할 필요는 없습니다.`,
-            `두 번째나 세 번째 만남에서는 ${matchP.duty}. 답이 빠르기만 하고 시간이 자주 바뀌면 사귄 뒤에도 편한 사람은 아닐 수 있습니다.`,
-            `연락에서는 당신이 ${love.contact} 상대가 그 리듬을 존중하는지가 갈립니다. ${love.checkTune}.`,
-            `약속에서는 ${love.checkPromise}. 갈등이 생긴 날에는 ${love.checkConflict}.`,
-            yang
-              ? '당신이 다음 주를 정하기 전에 상대가 자기 근무와 휴식을 먼저 말하는지 보면 됩니다.'
-              : '당신이 불편하다고 한 문장을 말했을 때 자리를 피하는지 다른 날을 제안하는지 보면 됩니다.',
-            guimen.length
-              ? '짧은 답을 거절로 읽기 전에 하루를 두고 다시 묻는지를 보면 됩니다.'
-              : '답이 느려도 말한 시간에 도착하면 그 태도를 먼저 보면 됩니다.',
-          ],
+      body: [
+        '첫 만남에서는 외모나 강한 첫인상보다 대화가 편하게 이어지는지를 보면 됩니다. 상대가 자기 이야기만 하지 않고 당신의 말도 듣는지 당신이 한 말을 기억해 이어서 묻는지가 분명합니다.',
+        `두세 번째 만남에서는 ${love.checkPromise} 관심이 한 번으로 끝나지 않는지를 보면 됩니다.`,
+        '연락은 얼마나 자주 오느냐보다 당신과의 관계를 상대의 일상 안에서 이어가는지가 분명합니다. 다음 만남을 자연스럽게 제안하는지 전에 한 이야기를 나중에 다시 이어가는지를 보면 됩니다.',
+        `약속에서는 상대가 먼저 만날 날짜를 제안하는지 정한 시간을 지키는지 ${love.checkTune}`,
+        `갈등에서는 ${love.checkConflict} 당신이 서운했던 이유를 말했을 때 듣고 다음 행동을 바꾸는 사람을 보면 됩니다.`,
+      ],
     },
     {
       page: 10,
       title: 'PART 10. 내가 놓치기 쉬운 사람은 누구인가',
-      summary: sentences(`첫 만남에서 ${firstType}에게 눈이 가는 동안 ${love.miss}은 그냥 지나치기 쉽습니다`),
-      body: loveGiHae
+      summary: attractSameAsMatch
+        ? `첫 만남에서는 ${firstType}에게 마음이 갑니다. 오래 함께할 때는 ${love.miss}이 눈에 잘 안 들어올 수 있습니다.`
+        : `첫 만남에서는 ${firstType}에게 마음이 갑니다. 오래 함께할 배우자에게서는 ${matchP.personality}이 더 크게 읽힙니다. 두 기준이 달라서 첫인상만으로 고르면 배우자 쪽 태도를 놓치기 쉽습니다.`,
+      body: attractSameAsMatch
         ? [
-            `첫 만남에서 마음이 가는 사람은 서두르지 않는 사람입니다. 그와 달리 그냥 지나치기 쉬운 사람은 ${love.miss}입니다.`,
-            `소개팅에서 다정한 스킨십이 적고 자기 이야기를 또렷하게 하면 호감이 열리기 전에 자리가 끝나기 쉽습니다. 그런데 사귄 뒤에는 상대가 자기 일을 혼자 처리해야 당신이 지치지 않습니다.`,
-            '첫 자리의 여유만 고르면 나중에 챙김이 한쪽으로 몰리기 쉽습니다. 세 번째 만남에서 안부가 돌아오는지를 같이 보면 됩니다.',
+            `첫 자리에서는 ${firstType}에게 마음이 갑니다. ${love.miss}은 ${love.missWhy}`,
+            `오래 함께할 때는 ${love.missReveal}`,
+            `당신은 ${love.express} 상대도 호감을 숨기지 않아야 오래 갑니다.`,
+            `처음 호감이 크지 않더라도 ${love.miss}의 태도가 분명하다면 첫인상만으로 판단하지 말고 그 사람의 실제 모습을 더 살펴보면 됩니다.`,
           ]
         : [
-            `첫 만남에서 마음이 가는 사람은 ${firstType}입니다. 그와 달리 그냥 지나치기 쉬운 사람은 ${love.miss}입니다.`,
-            `놓치는 이유는 ${love.missWhy}. 그런데 사귄 뒤에도 맞을 수 있는 이유는 ${love.missReveal}.`,
-            attractSameAsMatch
-              ? `말투의 자극만 고르면 같은 피로가 반복될 수 있습니다. 세 번째 만남에서 ${laterHook}인지를 보면 됩니다.`
-              : `익숙한 첫 호감이 ${attractP.personality} 쪽으로만 눈을 끕니다. 세 번째 만남에서 ${laterHook}인지를 보면 됩니다.`,
+            `첫 자리에서는 ${firstHook}에게 마음이 갑니다. ${matchP.personality}인 태도는 첫날의 인상과 달라 눈에 잘 안 들어올 수 있습니다.`,
+            spouseMatchesFit
+              ? `사귄 뒤에도 편한 방향과 배우자 쪽에서 읽히는 태도가 같은 쪽입니다. ${laterHook}과 있을 때 마음이 놓입니다.`
+              : `사귄 뒤 편한 방향은 ${matchP.personality}이고 배우자 자리에서는 ${spouseP.personality}이 더 또렷합니다. 썸에서 편했던 사람과 오래 함께할 사람에게서 보는 점이 다를 수 있습니다.`,
+            `당신은 ${love.express} 처음부터 끝까지 첫인상만 보고 고르면 당신이 혼자 관계를 움직이는 사이가 되기 쉽습니다.`,
+            '처음 호감이 크지 않더라도 오래 함께할 때 읽히는 태도가 분명한 사람이라면 첫인상만으로 판단하지 말고 그 사람의 실제 모습을 더 살펴보면 됩니다.',
           ],
     },
     {
       page: 11,
       title: 'PART 11. 연애에서 내가 반복하기 쉬운 실수',
-      summary: sentences(`잘하는 태도가 지나치면 ${love.pattern}이 됩니다`),
+      summary: `잘하는 태도가 지나치면 ${love.pattern}`,
       highlights: [
+        love.pattern,
         ...(chong.length ? ['약속이 어긋날 때 마음이 크게 흔들릴 수 있습니다.'] : []),
-        ...(guimen.length ? ['상대의 짧은 답을 거절로 읽기 쉽습니다.'] : []),
-        ...(!chong.length && !guimen.length ? ['말하지 않은 기대가 쌓일 때 갈등이 생깁니다.'] : []),
+        ...(guimen.length
+          ? ['상대의 짧은 답을 거절로 읽기 쉽습니다.']
+          : ['상대의 온도가 떨어졌다고 느끼면 마음이 먼저 접히기 쉽습니다.']),
       ],
       body: [
-        loveGiHae
-          ? '사랑할 때의 장점은 마음을 정한 뒤 챙김과 스킨십이 늘어나는 점입니다. 그 태도가 지나치면 서운함을 말하지 않고 거리부터 둡니다.'
-          : `사랑할 때의 장점은 ${love.skill}. 그 태도가 지나치면 ${love.excess} 그때 반복되는 장면은 ${love.pattern}입니다.`,
+        `사랑할 때의 장점은 ${love.skill} 그 태도가 지나치면 ${love.excess}`,
         love.mistakeScene,
-        `그때 당신이 느끼는 감정은 ${love.hurt}. 상대는 당신이 괜찮은 줄 알고 같은 행동을 반복하기 쉽습니다.`,
-        chong.length
-          ? '같은 말을 다르게 듣거나 약속 시간이 어긋나 갈등으로 번지기 쉽습니다. 화가 난 뒤 바로 결론을 내지 말고 다음 날 사실만 다시 말하면 됩니다.'
-          : '큰 사건보다 쌓인 서운함이 갈등이 됩니다. 참은 말을 한 번에 터뜨리지 말고 작은 단위로 나누면 됩니다.',
+        `그때 당신은 ${love.hurt} 상대는 당신이 괜찮은 줄 알고 같은 행동을 반복하기 쉽습니다. 당신 입장에서는 상대가 달라진 온도를 알아주기를 바라지만 상대는 무엇이 서운한지 모를 수 있습니다.`,
         guimen.length
-          ? '상대의 짧은 답을 거절로 읽고 혼자 거리를 두기 쉽습니다. 확인 한 문장을 먼저 보내면 됩니다.'
-          : loveGiHae
-            ? '맞지 않는 상대를 붙잡는 일은 첫 만남의 여유가 익숙해서입니다. 세 번째 만남에서 안부가 안 돌아오면 기다릴수록 상처가 커집니다.'
-            : '맞지 않는 상대를 붙잡는 일은 첫 만남의 자극이 익숙해서입니다. 세 번째 약속이 안 맞으면 기다릴수록 상처가 커집니다.',
+          ? '그때 상대의 답이 짧아지거나 약속이 조금 달라지면 나를 원하지 않는다고 읽기 쉽습니다. 실제로는 피곤함이나 업무 때문일 수도 있습니다. 혼자 거절로 해석하면 연락이 더 줄고 상대는 왜 멀어졌는지 더 모르게 됩니다.'
+          : '그때 상대의 답이 짧아지거나 약속이 조금 달라지면 온도가 식었다고 느끼기 쉽습니다. 실제로는 피곤함이나 일정 때문일 수도 있습니다. 혼자 마음이 접히면 거리가 더 벌어집니다.',
+        '거리를 두기 전에 사실과 마음을 한 문장으로 말하면 됩니다. 상대를 탓하지 않고 상태를 먼저 말하면 상대가 알아챌 자리를 만들 수 있습니다. 답이 짧을 때는 한 번만 확인해 보면 됩니다.',
       ],
     },
     {
       page: 12,
       title: 'PART 12. 결혼 후 실제 관계는 어떤 모습인가',
-      summary: love.married,
+      summary:
+        '결혼 후에는 호감보다 하루를 같이 운영하는 방식이 더 중요해집니다. 한 사람이 생활 전체를 관리하는 관계보다 두 사람이 각자의 몫을 알고 필요한 부분을 함께 조정하는 관계가 편합니다.',
       visual: {
         kind: 'facts',
         items: [
-          { label: '연락과 일정', value: love.household },
-          { label: '갈등', value: spouseP.conflict },
-          { label: '애정 표현', value: spouseP.emotion },
+          { label: '하루의 모습', value: portraitP.living },
+          { label: '역할', value: '한 사람이 전부를 맡기보다 필요한 일을 함께 조정하는 편' },
+          { label: '마음이 놓일 때', value: love.stable },
         ],
       },
       body: [
-        `집안일은 ${love.familyWay}. 상대도 한 가지를 맡아야 저녁이 돌아갑니다.`,
-        `돈은 ${spouseP.moneyWay}. 한 사람이 전부 쥐거나 전부 맡기지 않는지가 관건입니다.`,
+        `같이 살면 만남의 호감보다 ${portraitP.living}이 하루를 좌우합니다. 같은 집에 있어도 하루 종일 붙어 있지 않아도 됩니다. 각자 자기 시간을 보내다가 저녁에 오늘 일을 나누면 관계가 비지 않습니다.`,
         hourBond && !hourUnknown
-          ? `혼자 있는 시간과 같이 보내는 시간은 ${hourBond.private}이 편합니다.`
-          : '혼자 있는 시간과 같이 보내는 시간은 말로 정해 두는 편이 편합니다.',
-        `갈등이 생기면 ${spouseP.conflict}. 식탁과 일정에서 먼저 나옵니다. 큰 고백보다 일정과 돈이 말로 맞춰져야 마음이 놓입니다.`,
-        `가족과의 자리에서는 ${spouseP.family}.`,
-        loveFocus === 'married'
-          ? '이미 결혼한 상태라면 날짜를 다시 정하기보다 지금 집에서 반복되는 불편 하나를 고쳐 가는 일이 먼저입니다.'
-          : '결혼을 아직 정하지 않았다면 미래의 얼굴을 지정하는 글이 아닙니다. 같이 살 사람의 생활 태도를 미리 보는 힌트입니다.',
+          ? `같이 있는 시간과 각자 있는 시간은 ${hourBond.private}이 편합니다. ${love.household} 한 사람이 생활 전체를 관리하기보다 필요한 일을 함께 조정하는 관계가 편합니다.`
+          : `${love.household} 한 사람이 생활 전체를 관리하기보다 필요한 일을 함께 조정하는 관계가 편합니다. 밥과 일정처럼 둘이 맞춰야 하는 일은 같이 정하면 됩니다.`,
+        `생활비와 큰 지출은 한 사람이 전부 정하기보다 이번 달에 어디에 쓸지를 같이 맞추는 쪽이 편합니다. ${love.married}`,
+        `${love.familyWay} 애정은 생활을 같이 조정하고 서로의 시간을 존중하며 필요한 일을 함께 해결하는 태도에서 확인됩니다. 결혼생활에서 볼 기준은 한 사람이 전부를 떠안는 관계가 아니라 각자의 몫을 가지고 함께 운영하는 태도입니다.`,
       ],
     },
     {
       page: 13,
       title: 'PART 13. 전체 핵심 정리',
-      summary: '상담을 닫으며 한 사람의 연애와 결혼을 한 줄기로 정리합니다.',
+      summary: '지금까지의 연애와 결혼을 한 줄기로 정리합니다. 사랑하는 방식부터 함께 사는 방식과 시기까지 실제 관계에서 쓰는 기준으로 남기면 됩니다.',
       highlights: [
         `사랑할 때의 나는 ${love.image}입니다.`,
         `처음 마음이 가는 사람은 ${firstType}입니다.`,
         attractSameAsMatch
-          ? `사귄 뒤에도 편한 사람은 같은 방향이되 세 번째 만남부터는 ${laterHook}을 봅니다.`
-          : `사귄 뒤에도 편한 사람은 ${laterHook}입니다. 처음 마음이 가는 사람과는 다릅니다.`,
-        `가까이 올 배우자는 ${spouseP.personality}으로 읽힙니다.`,
-        age.close
-          ? '나이 숫자보다 말한 시간을 지키는 태도가 먼저입니다.'
-          : `나이 경향은 ${age.label} 쪽이 읽히되 ${ageTone}과 맞으면 나이와 관계없이 안정되기 쉽습니다.`,
-        marryAgeBits.length
-          ? `관계를 결혼으로 구체화하기 쉬운 가까운 시기는 ${joinKr(marryAgeBits)}입니다.`
-          : nowMarriageState,
-        `결혼 후에는 ${love.pattern}이 집안일과 일정에서 다시 나오지 않게 한 문장으로 나누는 일이 핵심입니다.`,
+          ? `사귄 뒤에도 편한 사람은 같은 방향이되 관계가 깊어지면 ${laterHook}을 봅니다.`
+          : `관계가 깊어지면 ${laterHook}이 더 편합니다. 처음 마음이 가는 사람과는 다를 수 있습니다.`,
+        `가까이 올 배우자는 ${portraitP.personality}으로 읽힙니다.`,
+        '첫인상의 세기보다 만남이 이어질 때 관계에 자기 몫으로 참여하는지를 보면 됩니다.',
+        '서운함을 혼자 정리하며 거리부터 두기보다 한 문장으로 먼저 말하고 짧은 반응을 바로 거절로 읽기 전에 한 번 확인하면 됩니다.',
+        '결혼 후에는 한 사람이 생활 전체를 관리하기보다 두 사람이 각자의 몫을 가지고 하루를 같이 조정하는 관계가 편합니다.',
+        peak
+          ? `${fromYear}년 ${clockMonth}월 이후 관계가 움직일 수 있고 ${peak.startYear}년부터 ${peak.endYear}년은 결정을 실행하기 좋은 조건이 가장 강합니다. 좋은 관계가 먼저 안정되면 더 이른 결혼으로 이어질 수도 있습니다.`
+          : `${fromYear}년 ${clockMonth}월 이후 관계가 움직일 수 있습니다. 좋은 관계가 먼저 안정되면 결혼으로 이어질 수도 있습니다.`,
       ],
-      body: loveGiHae
-        ? [
-            `당신은 천천히 마음을 열고 정하면 챙김과 스킨십으로 사랑을 보입니다. 소개팅에서는 서두르지 않는 사람에게 눈이 가지만 사귄 뒤에는 안부가 돌아오는 사람이 더 편합니다.`,
-            `가까이 올 사람은 ${spouseP.personality}입니다. 나이보다 말과 스킨십의 온도가 맞는지가 먼저입니다.`,
-            nowMarriageState,
-            marryAgeBits.length
-              ? `가까운 몇 년 안에는 ${joinKr(marryAgeBits)}를 결혼으로 구체화하기 쉬운 참고 시기로 보면 됩니다. 확정은 아닙니다.`
-              : '결혼한다 안 한다를 한날로 찍지 말고 관계가 다음 단계로 구체화되기 쉬운지와 속도를 조절해야 하는지를 나눠 보면 됩니다.',
-            '마지막으로 기억할 것은 서운함을 괜찮은 척으로 덮지 않는 일입니다. 갈등 날 한 문장을 미루지 않으면 결혼 후에도 같은 장면이 반복되지 않습니다.',
-          ]
-        : [
-            `당신은 ${love.image}로 사랑을 엽니다. 소개팅에서는 ${firstType}에게 눈이 가지만 사귄 뒤의 편안함은 ${laterHook}에서 결정됩니다.`,
-            `가까이 올 사람은 ${spouseP.personality}입니다. 연상이든 동갑이든 연하든 ${ageTone}과 말한 시간이 맞는지가 나이보다 먼저입니다.`,
-            nowRole === 'meet'
-              ? `${meetP.meet}처럼 말이 오가는 자리에서 인연이 열리기 쉽습니다. 지금은 새 사람을 두세 번 만나 태도를 확인하는 흐름입니다.`
-              : `${meetP.meet}처럼 말이 오가는 자리에서 인연이 열리기 쉽습니다. ${nowMarriageState}`,
-            marryAgeBits.length
-              ? `가까운 몇 년 안에는 ${joinKr(marryAgeBits)}를 결혼으로 구체화하기 쉬운 참고 시기로 보면 됩니다. 확정은 아닙니다.`
-              : '결혼한다 안 한다를 한날로 찍지 말고 관계가 다음 단계로 구체화되기 쉬운지와 속도를 조절해야 하는지를 나눠 보면 됩니다.',
-            `마지막으로 기억할 것은 장점인 ${love.skill}이 커져 ${love.pattern}이 되지 않게 하는 일입니다. 갈등 날 한 문장을 미루지 않으면 결혼 후에도 같은 장면이 반복되지 않습니다.`,
-          ],
+      body: [
+        `당신은 ${love.image}로 사랑을 엽니다. 첫 자리에서는 ${firstType}에게 마음이 가기 쉽고 관계가 깊어지면 ${laterHook}이 더 편합니다.`,
+        '처음 호감의 기준과 오래 함께할 사람에게서 보는 점은 다를 수 있습니다. 만남이 이어질 때 관계에 자기 몫으로 참여하는 사람이라면 첫인상만으로 지나치지 말고 실제 모습을 더 살펴보면 됩니다.',
+        `연애에서는 ${love.pattern} 한 문장으로 사실과 마음을 먼저 말하고 짧은 반응을 바로 거절로 읽기 전에 한 번 확인하면 관계가 덜 꼬입니다.`,
+        '결혼 후에는 감정만으로 하루가 유지되지 않습니다. 한 사람이 생활 전체를 떠안는 관계보다 두 사람이 각자의 몫을 가지고 밥과 일정과 큰 지출을 같이 조정하는 관계가 편합니다.',
+        peak
+          ? `${fromYear}년 ${clockMonth}월 이후 관계가 움직일 수 있고 ${peak.startYear}년부터 ${peak.endYear}년은 결혼을 결정하고 실행하기 좋은 조건이 가장 강하게 겹칩니다. 좋은 관계가 먼저 안정되면 더 이른 시기에 이어질 수도 있습니다.`
+          : `${fromYear}년 ${clockMonth}월 이후 관계가 움직일 수 있습니다. 좋은 관계가 먼저 안정되면 결혼으로 이어질 수도 있습니다. 시기가 뒤에 읽혀도 인연이 없는 것이 아니라 생활을 맞춰 볼 시간이 더 생긴다는 뜻에 가깝습니다.`,
+        '필요한 것은 결혼 날짜를 서둘러 맞추는 일이 아닙니다. 좋은 관계가 생겼을 때 그 사람이 실제 생활까지 함께할 수 있는지 알아보는 일입니다. 먼저 시작된 관계가 충분히 발전하고 안정되면 더 이른 결혼으로 이어질 수도 있습니다.',
+      ],
       actions: [
-        '소개팅에서 눈이 간 이유와 세 번째 약속이 지켜졌는지를 나눠 적어 보기',
-        loveFocus === 'married' ? '집에서 반복되는 불편 하나를 말로 나눠 보기' : '다음 만남에서 답장과 시간만 한 가지 관찰하기',
+        '첫 호감의 세기만으로 상대를 고르지 않고 만남이 이어질 때의 태도를 본다',
+        '상대가 자기 일과 관계에서 자기 몫을 하는지를 본다',
+        '서운한 일이 생기면 혼자 결론 내기 전에 한 문장으로 먼저 말한다',
+        '관계가 깊어지면 감정뿐 아니라 생활 방식과 결혼에 대한 생각도 자연스럽게 확인한다',
       ],
     },
   ]

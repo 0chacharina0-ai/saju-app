@@ -42,12 +42,18 @@ export interface CompatibilityReport {
   chemistryChart: ChemistryChartItem[]
   sections: CompatibilitySection[]
   actionGuide: CompatibilityActionGuide
+  elementCountsA: Record<ElementKey, number>
+  elementCountsB: Record<ElementKey, number>
+  hourUnknownNote: string
 }
 
-interface Person {
+export interface CompatibilityPerson {
   name: string
   result: SajuResult
+  hourUnknown: boolean
 }
+
+interface Person extends CompatibilityPerson {}
 
 // ============================================================
 // Internal data
@@ -121,6 +127,63 @@ function elementRelation(a: ElementKey, b: ElementKey): 'same' | 'sheng-a-to-b' 
   return 'neutral'
 }
 
+function emptyCounts(): Record<ElementKey, number> {
+  return { wood: 0, fire: 0, earth: 0, metal: 0, water: 0 }
+}
+
+/** 시간 모름이면 시주를 빼고 연·월·일 여섯 글자만 센다. */
+function countVisibleElements(result: SajuResult, hourUnknown: boolean): Record<ElementKey, number> {
+  const counts = emptyCounts()
+  for (const pillar of result.pillars) {
+    if (hourUnknown && pillar.key === 'hour') continue
+    counts[pillar.stemElement.key]++
+    counts[pillar.branchElement.key]++
+  }
+  return counts
+}
+
+function extremeElement(counts: Record<ElementKey, number>, mode: 'max' | 'min'): ElementKey {
+  const keys = Object.keys(counts) as ElementKey[]
+  let best = keys[0]
+  let value = mode === 'max' ? -1 : Infinity
+  for (const key of keys) {
+    if (mode === 'max' && counts[key] > value) {
+      value = counts[key]
+      best = key
+    }
+    if (mode === 'min' && counts[key] < value) {
+      value = counts[key]
+      best = key
+    }
+  }
+  return best
+}
+
+function visibleBranches(result: SajuResult, hourUnknown: boolean): string[] {
+  const branches = [result.pillars[1].branchHanja, result.pillars[2].branchHanja]
+  if (!hourUnknown) branches.push(result.pillars[3].branchHanja)
+  return branches
+}
+
+function hasVisibleChong(result: SajuResult, hourUnknown: boolean): boolean {
+  return result.interactions.some((item) => {
+    if (item.type !== '지지충') return false
+    if (hourUnknown && item.pillars.includes('시주')) return false
+    return true
+  })
+}
+
+function hourUnknownNote(a: Person, b: Person): string {
+  const parts: string[] = []
+  if (a.hourUnknown) {
+    parts.push(`${a.name}님은 출생시간을 몰라 시주를 빼고 연주, 월주, 일주 여섯 글자로 오행과 합충을 계산했습니다.`)
+  }
+  if (b.hourUnknown) {
+    parts.push(`${b.name}님은 출생시간을 몰라 시주를 빼고 연주, 월주, 일주 여섯 글자로 오행과 합충을 계산했습니다.`)
+  }
+  return parts.join(' ')
+}
+
 /** 두 사람의 일간 기반 궁합 점수 */
 function dayMasterScore(a: SajuResult, b: SajuResult): number {
   const dmA = a.dayMaster.key
@@ -139,25 +202,20 @@ function dayMasterScore(a: SajuResult, b: SajuResult): number {
 }
 
 /** 오행 분포 보완 점수 */
-function balanceScore(a: SajuResult, b: SajuResult): number {
-  const countsA = a.elementCounts
-  const countsB = b.elementCounts
+function balanceScore(countsA: Record<ElementKey, number>, countsB: Record<ElementKey, number>): number {
   const keys = Object.keys(countsA) as ElementKey[]
-  // 두 사람을 합쳤을 때 오행 분산이 고를수록 보완
-  const combined: Record<ElementKey, number> = { wood: 0, fire: 0, earth: 0, metal: 0, water: 0 }
+  const combined: Record<ElementKey, number> = emptyCounts()
   for (const k of keys) combined[k] = countsA[k] + countsB[k]
   const vals = Object.values(combined)
   const avg = vals.reduce((s, v) => s + v, 0) / vals.length
   const variance = vals.reduce((s, v) => s + (v - avg) ** 2, 0) / vals.length
-  // 분산이 작을수록(균형) 고점
   return clamp(90 - variance * 8)
 }
 
 /** 합충 기반 관계 점수 */
-function interactionScore(a: SajuResult, b: SajuResult): number {
-  // A와 B의 지지 간 합/충/형/해 탐지 (단순 일지 vs 일지 + 월지 확장)
-  const branchesA = [a.pillars[1].branchHanja, a.pillars[2].branchHanja, a.pillars[3].branchHanja]
-  const branchesB = [b.pillars[1].branchHanja, b.pillars[2].branchHanja, b.pillars[3].branchHanja]
+function interactionScore(a: Person, b: Person): number {
+  const branchesA = visibleBranches(a.result, a.hourUnknown)
+  const branchesB = visibleBranches(b.result, b.hourUnknown)
 
   const LIU_HE: Record<string, string> = {
     '子': '丑', '丑': '子', '寅': '亥', '亥': '寅', '卯': '戌', '戌': '卯',
@@ -188,7 +246,12 @@ function interactionScore(a: SajuResult, b: SajuResult): number {
 // Element harmony analysis
 // ============================================================
 
-function buildElementHarmony(a: SajuResult, b: SajuResult): ElementHarmony {
+function buildElementHarmony(
+  a: SajuResult,
+  b: SajuResult,
+  countsA: Record<ElementKey, number>,
+  countsB: Record<ElementKey, number>,
+): ElementHarmony {
   const dmA = a.dayMaster.key
   const dmB = b.dayMaster.key
   const rel = elementRelation(dmA, dmB)
@@ -196,11 +259,10 @@ function buildElementHarmony(a: SajuResult, b: SajuResult): ElementHarmony {
   const complementary: string[] = []
   const shared: string[] = []
 
-  // 보완 기운: A에게 부족하고 B에게 많은 오행, 그 반대
-  const weakA = a.weakest.key
-  const weakB = b.weakest.key
-  const domA = a.dominant.key
-  const domB = b.dominant.key
+  const weakA = extremeElement(countsA, 'min')
+  const weakB = extremeElement(countsB, 'min')
+  const domA = extremeElement(countsA, 'max')
+  const domB = extremeElement(countsB, 'max')
 
   if (domB === weakA && domB !== weakB) complementary.push(`${ELEMENT_KR[domB]} (B가 A의 부족 기운 보충)`)
   if (domA === weakB && domA !== weakA) complementary.push(`${ELEMENT_KR[domA]} (A가 B의 부족 기운 보충)`)
@@ -239,13 +301,21 @@ function buildElementHarmony(a: SajuResult, b: SajuResult): ElementHarmony {
 // Chemistry chart
 // ============================================================
 
-function buildChemistryChart(a: SajuResult, b: SajuResult, nameA: string, nameB: string): ChemistryChartItem[] {
+function buildChemistryChart(
+  a: Person,
+  b: Person,
+  countsA: Record<ElementKey, number>,
+  countsB: Record<ElementKey, number>,
+): ChemistryChartItem[] {
+  const dm = dayMasterScore(a.result, b.result)
+  const balance = balanceScore(countsA, countsB)
+  const interaction = interactionScore(a, b)
   return [
-    { label: '성격 궁합', score: dayMasterScore(a, b) },
-    { label: '오행 보완도', score: balanceScore(a, b) },
-    { label: '관계 안정성', score: interactionScore(a, b) },
-    { label: '소통 궁합', score: clamp(dayMasterScore(a, b) - 2) },
-    { label: '장기 케미', score: clamp(Math.round((dayMasterScore(a, b) + balanceScore(a, b) + interactionScore(a, b)) / 3)) },
+    { label: '성격 궁합', score: dm },
+    { label: '오행 보완도', score: balance },
+    { label: '관계 안정성', score: interaction },
+    { label: '소통 궁합', score: clamp(dm - 2) },
+    { label: '장기 케미', score: clamp(Math.round((dm + balance + interaction) / 3)) },
   ]
 }
 
@@ -281,6 +351,15 @@ function buildChapter1(a: Person, b: Person): CompatibilitySection {
 }
 
 function buildChapter2(a: Person, b: Person): CompatibilitySection {
+  let hourLine = '월지의 기운까지 겹치면 감정의 결이 더 깊어집니다.'
+  if (!a.hourUnknown && !b.hourUnknown) {
+    hourLine = '월지의 기운까지 겹치면 감정의 결이 더 깊어지고 시지가 보완하면 대화의 회복탄력성이 높아집니다.'
+  } else if (!a.hourUnknown && b.hourUnknown) {
+    hourLine = `월지의 기운까지 겹치면 감정의 결이 더 깊어집니다. ${a.name}님의 시지가 보완하면 대화의 회복탄력성이 높아집니다.`
+  } else if (a.hourUnknown && !b.hourUnknown) {
+    hourLine = `월지의 기운까지 겹치면 감정의 결이 더 깊어집니다. ${b.name}님의 시지가 보완하면 대화의 회복탄력성이 높아집니다.`
+  }
+
   return {
     chapter: 2,
     title: '소통과 감정 결 — 대화 궁합',
@@ -290,22 +369,29 @@ function buildChapter2(a: Person, b: Person): CompatibilitySection {
     paragraphs: [
       `일간의 기운이 같으면 말이 빨리 통하지만 갈등 시 회피가 겹치고 상생이면 서로의 말을 받아주며 상극이면 대화가 자극적이지만 잦은 충돌이 일어납니다.`,
       `감정 표현의 결을 맞추려면 상대의 일간이 좋아하는 소통 방식(목=논리, 화=표현, 토=안정, 금=명확, 수=공감)을 이해하는 것이 중요합니다.`,
-      `월지의 기운까지 겹치면 감정의 결이 더 깊어지고 시지가 보완하면 대화의 회복탄력성이 높아집니다.`,
+      hourLine,
     ],
     closing: '말이 통한다는 것은, 기운의 결이 맞는다는 뜻입니다.',
   }
 }
 
-function buildChapter3(a: Person, b: Person): CompatibilitySection {
+function buildChapter3(
+  a: Person,
+  b: Person,
+  countsA: Record<ElementKey, number>,
+  countsB: Record<ElementKey, number>,
+): CompatibilitySection {
   const dmA = a.result.dayMaster.key
   const dmB = b.result.dayMaster.key
-  const complementary = [a.result.weakest.key, b.result.weakest.key].filter(k => k !== dmA && k !== dmB)
-  const needsKey = complementary[0] ?? a.result.weakest.key
+  const weakA = extremeElement(countsA, 'min')
+  const weakB = extremeElement(countsB, 'min')
+  const complementary = [weakA, weakB].filter(k => k !== dmA && k !== dmB)
+  const needsKey = complementary[0] ?? weakA
   return {
     chapter: 3,
     title: '재물·가치관 궁합 — 함께 만드는 부의 흐름',
     keywords: ['재물', '가치관', '부의 흐름'],
-    score: clamp(balanceScore(a.result, b.result)),
+    score: clamp(balanceScore(countsA, countsB)),
     intro: `${a.name}님과 ${b.name}님이 함께할 때 재물의 흐름은 두 사람의 오행 분포가 얼마나 보완적이냐에 달려 있습니다.`,
     paragraphs: [
       `두 사람의 오행을 합쳤을 때 ${ELEMENT_KR[needsKey]} 기운이 부족하므로, 이 기운을 일상(색상·음식·공간)에서 보충하면 공동 재물운이 안정됩니다.`,
@@ -317,13 +403,13 @@ function buildChapter3(a: Person, b: Person): CompatibilitySection {
 }
 
 function buildChapter4(a: Person, b: Person): CompatibilitySection {
-  const chongA = a.result.interactions.some(i => i.type === '지지충')
-  const chongB = b.result.interactions.some(i => i.type === '지지충')
+  const chongA = hasVisibleChong(a.result, a.hourUnknown)
+  const chongB = hasVisibleChong(b.result, b.hourUnknown)
   return {
     chapter: 4,
     title: '갈등·위기 관리력 — 마찰을 다루는 방식',
     keywords: ['갈등', '위기', '관리력'],
-    score: interactionScore(a.result, b.result),
+    score: interactionScore(a, b),
     intro: `${a.name}님의 사주에 충이 ${chongA ? '있어' : '없어'} 변화 수용력이 ${chongA ? '높고' : '안정적이며'}, ${b.name}님은 충이 ${chongB ? '있어' : '없어'} ${chongB ? '역동적' : '안정적'}입니다.`,
     paragraphs: [
       `충이 강한 사람은 변화에 빠르게 적응하지만 갈등을 겉으로 드러내고 충이 약한 사람은 갈등을 참다 한 번에 터뜨리는 경향이 있습니다.`,
@@ -334,8 +420,13 @@ function buildChapter4(a: Person, b: Person): CompatibilitySection {
   }
 }
 
-function buildChapter5(a: Person, b: Person): CompatibilitySection {
-  const longScore = clamp(Math.round((dayMasterScore(a.result, b.result) + balanceScore(a.result, b.result) + interactionScore(a.result, b.result)) / 3))
+function buildChapter5(
+  a: Person,
+  b: Person,
+  countsA: Record<ElementKey, number>,
+  countsB: Record<ElementKey, number>,
+): CompatibilitySection {
+  const longScore = clamp(Math.round((dayMasterScore(a.result, b.result) + balanceScore(countsA, countsB) + interactionScore(a, b)) / 3))
   return {
     chapter: 5,
     title: '장기 동반자 궁합 — 평생을 함께할 흐름',
@@ -355,10 +446,14 @@ function buildChapter5(a: Person, b: Person): CompatibilitySection {
 // Action guide
 // ============================================================
 
-function buildActionGuide(a: Person, b: Person): CompatibilityActionGuide {
-  const weakA = a.result.weakest.key
-  const weakB = b.result.weakest.key
-  // 두 사람에게 공통으로 도움되는 오행 (부족 기운 중 하나 선택, 우선 순위)
+function buildActionGuide(
+  a: Person,
+  b: Person,
+  countsA: Record<ElementKey, number>,
+  countsB: Record<ElementKey, number>,
+): CompatibilityActionGuide {
+  const weakA = extremeElement(countsA, 'min')
+  const weakB = extremeElement(countsB, 'min')
   const needKey: ElementKey = weakA === weakB ? weakA : (weakA === a.result.dayMaster.key ? weakB : weakA)
 
   return {
@@ -387,16 +482,18 @@ function buildActionGuide(a: Person, b: Person): CompatibilityActionGuide {
 export function generateCompatibilityReport(personA: Person, personB: Person): CompatibilityReport {
   const a = personA
   const b = personB
+  const countsA = countVisibleElements(a.result, a.hourUnknown)
+  const countsB = countVisibleElements(b.result, b.hourUnknown)
 
-  const elementHarmony = buildElementHarmony(a.result, b.result)
-  const chemistryChart = buildChemistryChart(a.result, b.result, a.name, b.name)
+  const elementHarmony = buildElementHarmony(a.result, b.result, countsA, countsB)
+  const chemistryChart = buildChemistryChart(a, b, countsA, countsB)
 
   const sections: CompatibilitySection[] = [
     buildChapter1(a, b),
     buildChapter2(a, b),
-    buildChapter3(a, b),
+    buildChapter3(a, b, countsA, countsB),
     buildChapter4(a, b),
-    buildChapter5(a, b),
+    buildChapter5(a, b, countsA, countsB),
   ]
 
   const totalScore = clamp(
@@ -421,7 +518,7 @@ export function generateCompatibilityReport(personA: Person, personB: Person): C
   closingParts.push('궁합 점수는 운의 경향이지 결정이 아니며 두 사람의 선택이 관계를 완성합니다.')
   const closing = closingParts.join(' ')
 
-  const actionGuide = buildActionGuide(a, b)
+  const actionGuide = buildActionGuide(a, b, countsA, countsB)
 
   return {
     totalScore,
@@ -430,5 +527,8 @@ export function generateCompatibilityReport(personA: Person, personB: Person): C
     chemistryChart,
     sections,
     actionGuide,
+    elementCountsA: countsA,
+    elementCountsB: countsB,
+    hourUnknownNote: hourUnknownNote(a, b),
   }
 }

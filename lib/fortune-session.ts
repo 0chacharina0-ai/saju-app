@@ -48,6 +48,7 @@ export type ThemeDraft = {
   gender: 'male' | 'female'
   regionName: string
   cityOffsetMin: number
+  timeStandard?: 'kst' | 'lmt'
   mbti: string
   loveFocus: string
   unlocked: boolean

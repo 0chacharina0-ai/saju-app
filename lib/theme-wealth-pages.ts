@@ -1,14 +1,16 @@
-import { ELEMENTS, type DaYunEntry, type ElementKey, type Interaction, type Pillar, type SajuResult } from '@/lib/saju'
+import { ELEMENTS, type ElementKey, type Pillar, type SajuResult } from '@/lib/saju'
 import type { ThemeKey, ThemeReport } from '@/lib/theme-report'
 import {
-  eunNeun,
-  eulReul,
-  euroRo,
-  gwaWa,
-  quotedWith,
-  withEunNeun,
-  withGwaWa,
-} from '@/lib/text-utils'
+  hitsOnPillar,
+  joinKr,
+  readWealthStructure,
+  samePillarWorkWealthLayer,
+  scanWealth,
+  type GodHit,
+  type LuckStemRead,
+  type WealthLink,
+} from '@/lib/theme-wealth-scan'
+import { displayGanZhi, withEulReul, withEuroRo, withGwaWa, withIGa } from '@/lib/text-utils'
 
 export type ThemeDeepVisual =
   | {
@@ -40,572 +42,1142 @@ export type ThemeDeepReport = {
   themeKey: ThemeKey
   name: string
   pages: ThemeDeepPage[]
-  /** 기존 generateThemeReport의 섹션 결론·총평. 심층 본문과 별도로 복원한다. */
   classic?: ThemeReport
+  timeStandard?: 'kst' | 'lmt'
+  ziHourBoundary?: boolean
+  hourUnknown?: boolean
 }
 
-const STEM_HANJA = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸']
-const STEM_KR = ['갑', '을', '병', '정', '무', '기', '경', '신', '임', '계']
-const BRANCH_HANJA = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥']
-const BRANCH_KR = ['자', '축', '인', '묘', '진', '사', '오', '미', '신', '유', '술', '해']
-
-const BRANCH_ELEMENT: Record<string, ElementKey> = {
-  자: 'water',
-  축: 'earth',
-  인: 'wood',
-  묘: 'wood',
-  진: 'earth',
-  사: 'fire',
-  오: 'fire',
-  미: 'earth',
-  신: 'metal',
-  유: 'metal',
-  술: 'earth',
-  해: 'water',
-}
-
-const STEM_MONEY: Record<string, { image: string; earn: string; spend: string; save: string }> = {
+const STEM_ATTITUDE: Record<
+  string,
+  { stance: string; trad: string; decide: string; well: string; excess: string }
+> = {
   갑: {
-    image: '큰 나무처럼 곧게 키우려는 기운',
-    earn: '큰 그림을 그리고 주도해서',
-    spend: '세부 항목을 건너뛰고 큰 결정부터 밀어 지출이 커질 수 있습니다',
-    save: '목표를 한 가지로 정해 길게 키우는 저축이 잘 맞을 수 있습니다',
+    stance: '큰 방향이 정해지면 세부 금액보다 다음 일을 먼저 밀고 가려는 쪽으로 읽힙니다',
+    trad: '전통에서는 갑을 곧게 뻗어 나가는 글자로 봅니다',
+    decide: '돈을 정할 때도 조항을 한 줄씩 읽기 전에 이 일이 다음에 무엇을 여는지를 먼저 보려는 쪽으로 기울기 쉽습니다',
+    well: '방향이 분명하면 결정을 오래 붙들지 않는 편이 이 글자의 쓰임에 가깝습니다',
+    excess: '조건이 정리되기 전에 혼자 결론을 내면 금액을 나중에 고치게 되기 쉽습니다',
   },
   을: {
-    image: '덩굴처럼 사람과 환경에 기대어 자라는 기운',
-    earn: '협력과 관계 속에서',
-    spend: '거절이 어려워 관계 때문에 지출이 늘 수 있습니다',
-    save: '함께 지키는 통장이나 약속된 적립이 잘 맞을 수 있습니다',
+    stance: '상대와 자리를 맞춘 뒤에야 값을 꺼내려는 쪽으로 읽힙니다',
+    trad: '전통에서는 을을 혼자 밀기보다 곁을 기대어 자라는 글자로 봅니다',
+    decide: '값을 바로 말하기보다 상대의 말을 들은 뒤에 조건을 꺼내려는 쪽으로 기울기 쉽습니다',
+    well: '상대의 속도에 맞춰 조건을 나누면 거래가 덜 끊기는 쪽으로 읽힙니다',
+    excess: '불편한 조건을 참아 두면 정산이 늦어지고 나중에 한 번에 거리를 두기 쉽습니다',
   },
   병: {
-    image: '태양처럼 드러내고 비추려는 기운',
-    earn: '눈에 보이는 성과와 활동으로',
-    spend: '체면이나 분위기에 맞춰 보이는 소비가 커질 수 있습니다',
-    save: '성과가 난 뒤 바로 일부를 떼어 두는 방식이 잘 맞을 수 있습니다',
+    stance: '드러난 성과가 보여야 마음이 움직이는 쪽으로 읽힙니다',
+    trad: '전통에서는 병을 밝게 드러내는 글자로 봅니다',
+    decide: '눈에 보이는 일부터 손을 대고 들어온 돈과 나간 돈의 정리는 뒤로 미루는 쪽으로 기울기 쉽습니다',
+    well: '성과가 보이면 일을 빠르게 붙이는 편이 이 글자의 쓰임에 가깝습니다',
+    excess: '보이는 일만 쫓으면 입금과 세금 정리를 같은 목록에 올려 두지 못하게 됩니다',
   },
   정: {
-    image: '촛불처럼 오래 집중해 태우는 기운',
-    earn: '감각과 전문성으로 천천히',
-    spend: '예민해지면 흐름을 중간에 놓쳐 기회 비용이 생길 수 있습니다',
-    save: '작은 금액을 오래 쌓는 방식이 잘 맞을 수 있습니다',
+    stance: '한 가지에 오래 붙어 완성도를 올린 뒤에 값을 정하려는 쪽으로 읽힙니다',
+    trad: '전통에서는 정을 한곳에 오래 머무는 불로 봅니다',
+    decide: '청구 시점을 정하기 전에 완성도를 더 올리려다 결정이 늦어지기 쉽습니다',
+    well: '한 일을 끝까지 마치고 값을 정하면 신뢰가 쌓이기 쉽습니다',
+    excess: '완성도를 이유로 청구를 미루면 현금이 늦게 돕니다',
   },
   무: {
-    image: '산처럼 묵직하게 버티는 기운',
-    earn: '자산과 신뢰를 쌓아',
-    spend: '미루다 한 번에 크게 움직이면 지출이 몰릴 수 있습니다',
-    save: '오래 남는 기반을 조금씩 사 두는 방식이 잘 맞을 수 있습니다',
+    stance: '기반이 보이기 전에는 큰돈을 움직이지 않으려는 쪽으로 읽힙니다',
+    trad: '전통에서는 무를 두터운 땅처럼 바탕이 잡힌 뒤에 움직이는 글자로 봅니다',
+    decide: '신뢰가 숫자로 보이기 전에 큰 지출을 미루는 쪽으로 기울기 쉽습니다',
+    well: '확인할 것을 확인한 뒤 움직이면 한 번 정한 조건이 잘 흔들리지 않습니다',
+    excess: '확신이 생길 때까지 실행을 미루면 시기를 놓치기 쉽습니다',
   },
   기: {
-    image: '흙처럼 품어 모으는 기운',
-    earn: '예산을 나누어 차근히',
-    spend: '걱정이 많아 결정을 미루다 소소히 새는 돈이 생길 수 있습니다',
-    save: '예산표를 짧게 나눠 확인하는 방식이 잘 맞을 수 있습니다',
+    stance: '쓸 곳과 남길 곳을 가른 뒤에 움직이려는 쪽으로 읽힙니다',
+    trad: '전통에서는 기를 밭을 나누고 가꾸는 글자로 봅니다',
+    decide: '큰 지출 앞에서 항목을 나누어 보려는 쪽으로 기울기 쉽습니다',
+    well: '어디에 얼마를 쓸지를 먼저 나누어 보면 조건이 흐려지지 않습니다',
+    excess: '나누기만 하고 결정을 미루면 실행이 늦어지기 쉽습니다',
   },
   경: {
-    image: '쇠처럼 단호하게 잘라 결정하는 기운',
-    earn: '한 번에 크게 결단하고',
-    spend: '속도가 빨라 계약이나 큰 지출을 성급히 끝낼 수 있습니다',
-    save: '결단 전에 숫자만 따로 적어 보는 장치가 잘 맞을 수 있습니다',
+    stance: '숫자와 조건이 보이면 빠르게 결론을 내려는 쪽으로 읽힙니다',
+    trad: '전통에서는 경을 쇠처럼 자르고 끊는 글자로 봅니다',
+    decide: '애매한 조건을 오래 두지 않고 계약을 끝내려는 쪽으로 기울기 쉽습니다',
+    well: '조건이 분명하면 일이 늘어지지 않습니다',
+    excess: '빨리 닫으려다 예외 조항을 건너뛰기 쉽습니다',
   },
   신: {
-    image: '보석처럼 가치를 가려 빛나는 기운',
-    earn: '전문성과 품질로 값을 받아',
-    spend: '너무 가리다 타이밍을 놓치거나 반대로 기준이 흔들릴 수 있습니다',
-    save: '품질 기준을 정해 두고 그 안에서만 쓰는 방식이 잘 맞을 수 있습니다',
+    stance: '값어치와 품질을 가린 뒤에 일을 받아들이려는 쪽으로 읽힙니다',
+    trad: '전통에서는 신을 다듬고 고르는 글자로 봅니다',
+    decide: '기준이 흔들리면 고르기를 멈추거나 비교가 길어지기 쉽습니다',
+    well: '기준이 서 있으면 값어치가 낮은 일을 덜 받아들이기 쉽습니다',
+    excess: '비교가 길어지면 수입 시점이 밀립니다',
   },
   임: {
-    image: '큰 물처럼 넓게 흐르는 기운',
-    earn: '이동하거나 사람을 잇는 일로',
-    spend: '흐름이 빨라 잔고가 한곳에 머물지 않을 수 있습니다',
-    save: '들어오는 즉시 보관 통장으로 나누는 방식이 잘 맞을 수 있습니다',
+    stance: '사람과 정보가 오가는 자리에서 일이 붙는 쪽으로 읽힙니다',
+    trad: '전통에서는 임을 큰물이 흘러 연결을 만드는 글자로 봅니다',
+    decide: '들어온 돈을 한곳에 두기보다 다음 연결과 다음 일을 보려는 쪽으로 기울기 쉽습니다',
+    well: '소개와 정보가 오가면 일이 끊기지 않는 쪽으로 읽힙니다',
+    excess: '연결만 늘리고 정산을 미루면 돈이 어디에 있는지 흐려집니다',
   },
   계: {
-    image: '이슬처럼 스며들어 채우는 기운',
-    earn: '정보와 아이디어로 조용히',
-    spend: '움츠러들면 실행이 늦어 기회 비용이 생길 수 있습니다',
-    save: '눈에 띄지 않게 조금씩 쌓는 방식이 잘 맞을 수 있습니다',
+    stance: '정보를 모은 뒤에 조용히 자리를 잡으려는 쪽으로 읽힙니다',
+    trad: '전통에서는 계를 드러내기보다 스며들어 살피는 글자로 봅니다',
+    decide: '확신이 생길 때까지 실행을 미루다 타이밍이 지나기 쉽습니다',
+    well: '필요한 정보를 모은 뒤의 작은 실행은 실수가 적습니다',
+    excess: '조사가 길어지면 실행이 없어질 수 있습니다',
   },
 }
 
-const ELEMENT_MONEY: Record<ElementKey, { role: string; make: string; keep: string }> = {
-  wood: {
-    role: '키우고 확장하는 힘',
-    make: '새로운 시도와 성장이 실제 수입으로 이어질 가능성이 있습니다',
-    keep: '일을 넓히기만 하면 남는 돈이 흩어질 수 있어 한 가지를 오래 키우는 편이 낫습니다',
+const PALACE_BY_NAME: Record<string, string> = {
+  연주: 'year',
+  월주: 'month',
+  일주: 'day',
+  시주: 'hour',
+}
+
+const PALACE: Record<string, { name: string; meaning: string; wealth: string }> = {
+  year: {
+    name: '연주',
+    meaning: '초년과 주변 배경',
+    wealth: '재물에 해당하는 기운이 초년이나 주변 배경과 연결되어 읽힙니다',
   },
-  fire: {
-    role: '드러내고 움직이는 힘',
-    make: '활동과 표현이 성과로 보일 때 수입으로 연결되기 쉽습니다',
-    keep: '움직이는 속도가 빠르면 쓰는 속도도 빨라져 남기는 기준이 더 중요해집니다',
+  month: {
+    name: '월주',
+    meaning: '사회생활과 맡은 역할',
+    wealth: '사회생활에서 맡은 역할과 보수가 맞물려 읽힙니다',
   },
-  earth: {
-    role: '모으고 지키는 힘',
-    make: '신뢰와 기반을 쌓아 오래 남는 수입을 만들기 쉽습니다',
-    keep: '너무 움켜쥐면 좋은 기회를 놓칠 수 있어 조금씩 순환시키는 연습이 필요합니다',
+  day: {
+    name: '일주',
+    meaning: '나 자신과 가까운 관계',
+    wealth: '나와 가까운 관계에서 오가는 보수가 중요하게 읽힙니다',
   },
-  metal: {
-    role: '정리하고 값을 매기는 힘',
-    make: '원칙과 전문성으로 합당한 값을 받기 쉽습니다',
-    keep: '기준이 너무 엄하면 문이 좁아지니 여유 있는 선이 필요합니다',
-  },
-  water: {
-    role: '흐르고 이어 주는 힘',
-    make: '사람과의 만남이나 정보 그리고 이동 속에서 수입 기회가 생길 수 있습니다',
-    keep: '돈이 빨리 지나치면 한곳에 머물도록 통장을 나누는 편이 좋습니다',
+  hour: {
+    name: '시주',
+    meaning: '일이 끝난 뒤의 결과',
+    wealth: '일이 끝난 뒤에 보수가 어떻게 붙는지를 참고합니다',
   },
 }
 
-const ANIMAL_ENV: Record<string, { fit: string; drain: string }> = {
-  쥐: { fit: '빠르게 전환되는 환경', drain: '한 자리에 오래 묶이는 환경' },
-  소: { fit: '꾸준히 쌓는 안정적인 환경', drain: '매일 규칙이 바뀌는 환경' },
-  호랑이: { fit: '개척과 도전이 있는 환경', drain: '눈치를 오래 봐야 하는 환경' },
-  토끼: { fit: '조율과 협업이 중심인 환경', drain: '거칠게 밀어붙이는 환경' },
-  용: { fit: '큰 그림과 변화가 있는 환경', drain: '세부만 반복하는 환경' },
-  뱀: { fit: '관찰하고 준비한 뒤 움직이는 환경', drain: '즉흥만 강요되는 환경' },
-  말: { fit: '활동과 속도가 있는 환경', drain: '대기만 긴 환경' },
-  양: { fit: '협력과 돌봄이 있는 환경', drain: '혼자 모든 책임을 지는 환경' },
-  원숭이: { fit: '융통과 전환이 많은 환경', drain: '융통 없는 고정 절차만 있는 환경' },
-  닭: { fit: '완성도와 기준이 분명한 환경', drain: '대충 넘어가는 환경' },
-  개: { fit: '신뢰와 책임이 분명한 환경', drain: '약속이 자주 바뀌는 환경' },
-  돼지: { fit: '마무리를 존중하는 여유 있는 환경', drain: '끝없이 새 일만 밀어 넣는 환경' },
+function lifeArea(key: string) {
+  return PALACE[key]?.meaning ?? ''
 }
 
-function joinKr(items: string[]) {
-  const list = items.filter(Boolean)
-  if (list.length === 0) return ''
-  if (list.length === 1) return list[0]
-  if (list.length === 2) return `${list[0]} 그리고 ${list[1]}`
-  return `${list.slice(0, -1).join(', ')} 그리고 ${list[list.length - 1]}`
+function areasOf(keys: string[]) {
+  return joinKr([...new Set(keys.map(lifeArea).filter(Boolean))])
 }
 
-function toHangulChars(value: string) {
-  return Array.from(value)
-    .map((ch) => {
-      const stem = STEM_HANJA.indexOf(ch)
-      if (stem >= 0) return STEM_KR[stem]
-      const branch = BRANCH_HANJA.indexOf(ch)
-      if (branch >= 0) return BRANCH_KR[branch]
-      if (/[\u4e00-\u9fff]/.test(ch)) return ''
-      return ch
-    })
-    .join('')
-    .replace(/\s+/g, ' ')
-    .trim()
+const KE: Record<ElementKey, ElementKey> = {
+  wood: 'earth',
+  fire: 'metal',
+  earth: 'water',
+  metal: 'wood',
+  water: 'fire',
+}
+
+function emptyElementCounts(): Record<ElementKey, number> {
+  return { wood: 0, fire: 0, earth: 0, metal: 0, water: 0 }
+}
+
+function countVisibleStemBranch(pillars: Pillar[], skipHour: boolean) {
+  const counts = emptyElementCounts()
+  let letters = 0
+  for (const pillar of pillars) {
+    if (skipHour && pillar.key === 'hour') continue
+    counts[pillar.stemElement.key]++
+    counts[pillar.branchElement.key]++
+    letters += 2
+  }
+  return { counts, letters }
 }
 
 function pillarCombo(pillar: Pillar) {
   return `${pillar.stemKr}${pillar.branchKr}`
 }
 
-function isWealthShiShen(label: string) {
-  return label.includes('재') || label.includes('财')
+function uniqueLabels(hits: GodHit[]) {
+  return [...new Set(hits.map((hit) => hit.label))]
 }
 
-function wealthPillars(pillars: Pillar[]) {
-  return pillars.filter((pillar) => [pillar.shiShenGan, ...pillar.shiShenZhi].some(isWealthShiShen))
+function hitsOn(hits: GodHit[], key: string) {
+  return hits.filter((hit) => hit.pillarKey === key)
 }
 
-function filterInteractions(result: SajuResult, types: string[]) {
-  return result.interactions.filter((item) => types.includes(item.type))
+function pillarName(key: string) {
+  return PALACE[key]?.name ?? key
 }
 
-function currentDaYun(result: SajuResult) {
-  if (result.currentDaYunIndex < 0) return null
-  return result.daYun[result.currentDaYunIndex] ?? null
+function elementTone(count: number, max: number, min: number, tiedMax: boolean) {
+  if (count <= 0) return '없음'
+  if (count === max && count === min) return `${count}개`
+  if (count === max && tiedMax) return `공동 ${count}개`
+  if (count === max) return `가장 많음 ${count}개`
+  if (count === min) return `가장 적음 ${count}개`
+  return `${count}개`
 }
 
-function currentLiuNian(result: SajuResult) {
-  const daYun = currentDaYun(result)
-  if (!daYun || result.currentLiuNianIndex < 0) return null
-  return daYun.liuNian[result.currentLiuNianIndex] ?? null
+function luckTheme(luck: LuckStemRead) {
+  switch (luck.family) {
+    case 'wealth':
+      return luck.label === '정재' ? '정재 곧 반복되는 보수' : '편재 곧 기회에 따라 움직이는 재물'
+    case 'output':
+      return luck.label === '식신' ? '결과를 만들어 냄' : '하던 방식을 바꿈'
+    case 'peer':
+      return luck.label === '겁재' ? '역할과 몫을 나눔' : '스스로 서는 힘'
+    case 'officer':
+      return luck.label === '편관' ? '압박 있는 책임' : '드러난 책임과 규칙'
+    case 'resource':
+      return luck.label === '편인' ? '혼자 파고드는 배움' : '배움과 지원'
+    default:
+      return '그 시기의 주제'
+  }
 }
 
-function elementTone(count: number, max: number, min: number) {
-  if (count <= 0) return '거의 드러나지 않음'
-  if (count === max && max > min) return '가장 두드러짐'
-  if (count === min) return '상대적으로 적음'
-  return '어느 정도 섞여 있음'
+function luckTrad(luck: LuckStemRead) {
+  switch (luck.family) {
+    case 'wealth':
+      return luck.label === '정재'
+        ? '전통에서는 이 십 년을 조건이 비교적 고정된 보수가 주제로 오르는 시기로 읽습니다'
+        : '전통에서는 이 십 년을 기회에 따라 움직이는 재물이 주제로 오르는 시기로 읽습니다'
+    case 'output':
+      return luck.label === '식신'
+        ? '전통에서는 이 십 년을 결과를 만들어 내는 활동이 주제로 오르는 시기로 읽습니다'
+        : '전통에서는 이 십 년을 하던 방식을 바꾸는 일이 주제로 오르는 시기로 읽습니다'
+    case 'peer':
+      return luck.label === '겁재'
+        ? '전통에서는 이 십 년을 역할과 몫을 나누는 일이 주제로 오르는 시기로 읽습니다'
+        : '전통에서는 이 십 년을 스스로 서는 힘이 주제로 오르는 시기로 읽습니다'
+    case 'officer':
+      return luck.label === '편관'
+        ? '전통에서는 이 십 년을 압박 있는 책임이 주제로 오르는 시기로 읽습니다'
+        : '전통에서는 이 십 년을 드러난 책임과 규칙이 주제로 오르는 시기로 읽습니다'
+    case 'resource':
+      return luck.label === '편인'
+        ? '전통에서는 이 십 년을 혼자 파고드는 배움이 주제로 오르는 시기로 읽습니다'
+        : '전통에서는 이 십 년을 배움과 지원이 주제로 오르는 시기로 읽습니다'
+    default:
+      return `전통에서는 이 십 년을 ${luckTheme(luck)}이 주제로 오르는 시기로 읽습니다`
+  }
 }
 
-function diShiKind(label: string): 'expand' | 'hold' | 'shift' {
-  if (/장생|長生|관대|冠帶|건록|建祿|제왕|帝旺|양|養|태|胎/.test(label)) return 'expand'
-  if (/쇠|衰|병|病|사|死|묘|墓|절|絶/.test(label)) return 'hold'
-  return 'shift'
+function natalKeysForLabel(scan: ReturnType<typeof scanWealth>, label: string) {
+  return [...new Set(scan.visibleHits.filter((hit) => hit.label === label).map((hit) => hit.pillarKey))]
 }
 
-function hiddenTheme(stems: string[]) {
-  const keys = stems
-    .map((g) => toHangulChars(g))
-    .map((kr) => {
-      if (kr === '갑' || kr === '을') return '오래 쌓아 온 기획력이나 사람을 키운 경험'
-      if (kr === '병' || kr === '정') return '아직 본업 항목으로 쓰지 않은 표현력이나 전문성'
-      if (kr === '무' || kr === '기') return '이미 쌓아 둔 신뢰와 실무 내공'
-      if (kr === '경' || kr === '신') return '품질과 기준으로 값을 받는 기술'
-      if (kr === '임' || kr === '계') return '오래 알고 지낸 사람이나 정보력'
-      return ''
-    })
-    .filter(Boolean)
-  return [...new Set(keys)].slice(0, 2)
-}
-
-function incomePath(result: SajuResult, he: Interaction[], wealth: Pillar[]) {
-  if (he.length && (result.dayMasterStemKr === '을' || result.dayMasterStemKr === '임' || result.dominant.key === 'water')) {
-    return {
-      kind: 'network',
-      label: '지인과 일을 나눌 때 수입이 커지는 편',
-      detail: '지인이 일을 소개하거나 역할을 나눠 프로젝트를 진행할 때 성과가 월급이나 대금으로 바뀌기 쉽습니다.',
+function natalLuckHook(
+  scan: ReturnType<typeof scanWealth>,
+  luck: LuckStemRead,
+  hasNatalWealth: boolean,
+) {
+  const sameKeys = natalKeysForLabel(scan, luck.label)
+  if (luck.family === 'wealth' && !hasNatalWealth) {
+    return `원국에는 정재와 편재가 없습니다. 원국에 없던 보수가 이 십 년으로 옮겨 가거나 쌓인다고 보지 않습니다`
+  }
+  if (sameKeys.length) {
+    return `원국 ${areasOf(sameKeys)}에도 ${withIGa(luck.label)} 있습니다`
+  }
+  if (luck.family === 'output') {
+    const outputKeys = [...new Set(scan.outputHits.map((hit) => hit.pillarKey))]
+    if (outputKeys.length && !sameKeys.length) {
+      return `원국 ${areasOf(outputKeys)}에는 다른 이름의 만들어 내는 힘이 있습니다. 그 글자가 이 십 년의 ${withEuroRo(luck.label)} 바뀌어 옮겨 간다고 보지 않습니다`
     }
   }
-  if (wealth.some((p) => p.key === 'month')) {
-    return {
-      kind: 'social',
-      label: '직장이나 고객을 상대하는 일에서 성과가 수입으로 이어지는 편',
-      detail: '사람과 직접 소통하는 업무나 거래처를 상대하는 일에서 성과가 월급이나 수수료로 이어질 수 있습니다.',
-    }
-  }
-  if (wealth.some((p) => p.key === 'hour')) {
-    return {
-      kind: 'performance',
-      label: '일을 끝까지 마감할 때 수입이 실제로 들어오는 편',
-      detail: '시작보다 끝내는 속도와 완성도가 대금이 들어오는 시점을 가릅니다.',
-    }
-  }
-  if (result.dayMaster.key === 'earth' || result.dominant.key === 'earth') {
-    return {
-      kind: 'steady',
-      label: '한 가지를 오래 반복해 쌓는 수입이 잘 맞는 편',
-      detail: '여러 일을 동시에 벌기보다 남는 구조를 반복하는 편이 마음이 편할 수 있습니다.',
-    }
-  }
-  if (result.dayMaster.key === 'fire' || result.dominant.key === 'fire') {
-    return {
-      kind: 'visible',
-      label: '활동량과 성과가 드러날 때 수입이 커지는 편',
-      detail: '눈에 보이는 결과와 짧은 정산 주기가 동기와 현금을 함께 지키기 쉽습니다.',
-    }
-  }
-  if (!wealth.length) {
-    return {
-      kind: 'indirect',
-      label: '기술이나 신뢰가 나중에 수입으로 바뀌는 편',
-      detail: '당장 재물 기운이 약해 보여도 당신이 쌓은 능력과 평판이 시간이 지나 돈으로 바뀔 수 있습니다.',
-    }
-  }
-  return {
-    kind: 'self',
-    label: '스스로 정한 태도와 선택이 수입의 문이 되는 편',
-    detail: '주변 분위기보다 스스로 정한 방식에 오래 머물 때 실제 수입으로 연결되기 쉽습니다.',
-  }
+  return `원국에서 ${withIGa(luck.label)} 뚜렷하지 않습니다. 이 십 년의 천간이 그 주제를 가리킨다는 뜻이며 원국 빈칸이 채워진다는 뜻이 아닙니다`
 }
 
-function clashSpend(stemKr: string, hasChong: boolean) {
-  const base = STEM_MONEY[stemKr]?.spend ?? '계획이 흔들릴 때 지출이 커질 수 있습니다'
-  if (hasChong) {
-    return `${base}. 서로 다른 기운이 강하게 부딪히는 구조가 있어 급하게 맺는 계약이나 관계 때문에 생기는 지출로 나타나기 쉽습니다.`
+function linkAreas(item: WealthLink) {
+  return joinKr(item.pillarNames.map((name) => PALACE[PALACE_BY_NAME[name]]?.meaning || name))
+}
+
+function leakLimitOfType(type: string) {
+  if (type.includes('충')) {
+    return '전통에서는 충을 서로 부딪치는 관계로 읽습니다. 두 자리의 조건을 한 방향으로 맞추기 어려울 수 있다는 참고까지입니다'
   }
-  return `${base}. 큰 충돌이 없어도 익숙하지 않은 판단에서는 같은 구멍이 다시 열릴 수 있습니다.`
+  if (type.includes('형')) {
+    return '전통에서는 형을 서로 어긋나 불편해지는 관계로 읽습니다. 충과 같은 의미가 아닙니다'
+  }
+  if (type.includes('해')) {
+    return '전통에서는 해를 서로 거슬리는 관계로 읽습니다. 충이나 형과 같은 이름이 아닙니다'
+  }
+  if (type.includes('원진')) {
+    return '전통에서는 원진을 서로 꺼리는 관계로 읽습니다. 충과 같은 의미가 아닙니다'
+  }
+  if (type.includes('합')) {
+    return '전통에서는 합을 서로 묶이는 관계로 읽습니다. 일과 사람이 이어져 보일 수 있다는 참고까지입니다'
+  }
+  return '이 관계의 성격만 구분해 적습니다'
 }
 
-type PeriodMode = 'widen' | 'earnCareful' | 'stabilize' | 'focus' | 'drive' | 'balance'
-
-function periodMode(d: DaYunEntry): PeriodMode {
-  const gan = d.ganElement.key
-  const zhi = d.zhiElement.key
-  const has = (k: ElementKey) => gan === k || zhi === k
-  if (has('fire') && has('earth')) return 'drive'
-  if (has('fire') && has('water')) return 'widen'
-  if (has('wood') && has('water')) return 'earnCareful'
-  if (has('wood') && has('earth')) return 'stabilize'
-  if (has('water') && has('metal')) return 'focus'
-  if (has('earth') && has('metal')) return 'stabilize'
-  if (has('fire') && has('metal')) return 'earnCareful'
-  if (has('wood') && has('metal')) return 'earnCareful'
-  if (has('fire') && has('wood')) return 'widen'
-  if (has('earth') && has('water')) return 'balance'
-  const expandKeys: ElementKey[] = ['wood', 'fire']
-  const keepKeys: ElementKey[] = ['earth', 'metal']
-  if (keepKeys.includes(gan) && keepKeys.includes(zhi)) return 'stabilize'
-  if (expandKeys.includes(gan) || expandKeys.includes(zhi)) return 'widen'
-  return 'balance'
+function describeWealthLink(item: WealthLink) {
+  return `확인된 관계는 ${linkAreas(item)} 사이의 ${item.type}입니다. ${leakLimitOfType(item.type)}.`
 }
 
-function daYunPortrait(d: DaYunEntry, result: SajuResult, previous?: DaYunEntry | null) {
-  const gan = d.ganElement.key
-  const zhi = d.zhiElement.key
-  const mode = periodMode(d)
-  const expand = mode === 'widen' || mode === 'drive'
-  const keep = mode === 'stabilize' || mode === 'focus'
-  const pair = `${withGwaWa(d.ganElement.kr)} ${d.zhiElement.kr}`
+function monthHitFacts(hits: GodHit[]) {
+  const bits = hits
+    .filter((hit) => hit.family !== 'daymaster')
+    .map((hit) => `${hit.place === 'stem' ? '천간' : '지장간'}의 ${hit.label}`)
+  return joinKr([...new Set(bits)])
+}
 
-  let headline = `${pair}의 기운이 함께하는 동안 익숙한 속도를 유지하는 편이 좋습니다.`
-  let detail = '늘리는 일과 정리하는 일을 한쪽에만 치우치지 않는 것이 도움이 됩니다.'
+function envTradOnly(hits: GodHit[]) {
+  const labels = uniqueLabels(hits)
+  const bits: string[] = []
+  if (labels.includes('정관')) bits.push('정관을 드러난 규칙과 책임으로 읽습니다')
+  if (labels.includes('편관')) bits.push('편관을 압박 있는 책임으로 읽습니다')
+  if (labels.includes('정인')) bits.push('정인을 배움과 지원으로 읽습니다')
+  if (labels.includes('편인')) bits.push('편인을 혼자 파고드는 배움으로 읽습니다')
+  if (labels.includes('겁재')) bits.push('겁재를 역할과 몫을 나누는 힘으로 읽습니다')
+  if (labels.includes('비견')) bits.push('비견을 스스로 서는 힘으로 읽습니다')
+  return bits.join('. ')
+}
 
-  if (mode === 'drive') {
-    headline = '스스로 움직이되 이미 있는 기반을 함께 다지는 시기입니다.'
-    detail = '활동을 멈추라는 뜻이 아니라 새 일을 많이 열기보다 남는 돈을 지키는 쪽이 편할 수 있습니다.'
-  } else if (mode === 'widen') {
-    headline = '새로운 수입 기회를 넓혀 보기 좋은 시기입니다.'
-    detail = '소개나 정보가 실제 수입 후보로 들어올 수 있습니다. 기존 수입이 흔들리지 않는 선에서만 새 통로를 시험하는 편이 잘 맞을 수 있습니다.'
-  } else if (mode === 'earnCareful') {
-    headline = '수입을 늘리되 가격과 조건 그리고 계약을 더 꼼꼼히 봐야 하는 시기입니다.'
-    detail = '새 일을 시험할 여지는 있지만 돈이 빨리 흩어지지 않도록 한곳에 모아 두는 습관이 필요합니다.'
-  } else if (mode === 'stabilize') {
-    headline = '확장보다 이미 가진 자산과 수입을 안정적으로 관리하는 시기입니다.'
-    detail = '지금까지 쌓인 기반을 붙잡고 남는 돈을 정리하는 쪽이 새 일을 많이 여는 것보다 맞을 수 있습니다.'
-  } else if (mode === 'focus') {
-    headline = '범위를 넓힐 수는 있으나 여러 곳으로 나누기보다 핵심을 집중해 키우는 시기입니다.'
-    detail = '사람과 정보가 오가는 일은 도움이 되지만 조건과 기준으로 걸러 분산을 줄이는 편이 좋습니다.'
+function envGuessOnly(hits: GodHit[]) {
+  const labels = uniqueLabels(hits)
+  const bits: string[] = []
+  if (labels.includes('정관')) bits.push('역할과 절차가 정리된 곳에서 조건을 말하기가 수월할 수 있다는 말은 추정입니다')
+  if (labels.includes('편관')) bits.push('급한 요청과 강한 규칙이 오가면 긴장이 커질 수 있다는 말은 추정입니다')
+  if (labels.includes('정인')) bits.push('가르치거나 돕는 관계 안에서 일이 붙기 쉽다는 말은 추정입니다')
+  if (labels.includes('편인')) bits.push('조용히 전문을 쌓는 곳에서 조건을 맞추기 쉽다는 말은 추정입니다')
+  if (labels.includes('겁재') || labels.includes('비견')) {
+    bits.push('사람 사이에서 몫을 나누는 일이 커질 수 있다는 말은 추정입니다')
+  }
+  return bits.join('. ')
+}
+
+function moneyKindPhrase(hits: GodHit[]) {
+  if (!hits.length) return ''
+  const zheng = hits.some((hit) => hit.label.includes('정재'))
+  const pian = hits.some((hit) => hit.label.includes('편재'))
+  if (zheng && pian) return '정재(반복되는 보수)와 편재(기회에 따라 움직이는 재물)'
+  if (zheng) return '정재 곧 반복되는 보수'
+  if (pian) return '편재 곧 기회에 따라 움직이는 재물'
+  return '재물에 해당하는 기운'
+}
+
+function outputKindPhrase(hits: GodHit[]) {
+  if (!hits.length) return ''
+  const creates = hits.some((hit) => hit.label.includes('식신'))
+  const changes = hits.some((hit) => hit.label.includes('상관'))
+  if (creates && changes) return '만들어 내는 일과 방식을 바꾸는 힘'
+  if (changes) return '방식을 바꾸며 일을 내보내는 힘'
+  if (creates) return '만들어 내는 힘'
+  return '일을 밖으로 내보내는 힘'
+}
+
+function caiSurface(hits: GodHit[]) {
+  const stem = hits.some((hit) => hit.place === 'stem')
+  const hidden = hits.some((hit) => hit.place === 'hidden')
+  if (stem && hidden) return 'both' as const
+  if (stem) return 'stem' as const
+  if (hidden) return 'hidden' as const
+  return 'none' as const
+}
+
+function caiPlacesShort(hits: GodHit[]) {
+  const keys = [...new Set(hits.map((hit) => hit.pillarKey))]
+  return joinKr(
+    keys.map((key) => {
+      const surf = caiSurface(hits.filter((hit) => hit.pillarKey === key))
+      const place = surf === 'hidden' ? '지장간' : surf === 'stem' ? '천간' : surf === 'both' ? '천간과 지장간' : ''
+      return place ? `${lifeArea(key)}의 ${place}` : lifeArea(key)
+    }),
+  )
+}
+
+function reviewWealthPage1Text(text: string) {
+  return /한 덩어리|같은 자리에서 만남|정산이 잡히|쪽에 가깝|바깥일과 역할을 맞추는 자리|내가 값을 정하는 자리|내가 조건을 정하는 때|사회에서 맡은 일|가까이 다루는 돈|이후의 삶과 일의 결과|속에 들어가|나와 비슷한 힘|서로 붙어 있지는|함께 나타납니다|습관으로 굴러|안정 축|쪽에서 읽힙|따라오기 쉽|몫을 정해|현대 사회에 빗대|월급처럼|기회성|힘이 분명|값이 정해진 재물|경로가 여러 갈래|같은 영역에서 만남|재물을 생하는|월 그리고|일 그리고|연 그리고|시에 있|일에 있|월에 있|연에 있/.test(
+    text,
+  )
+}
+
+function outputHitsOnKeys(scan: ReturnType<typeof scanWealth>, keys: string[]) {
+  return scan.outputHits.filter((hit) => keys.includes(hit.pillarKey))
+}
+
+function outputNameFromHits(hits: GodHit[]) {
+  const creates = hits.some((hit) => hit.label.includes('식신') || hit.raw.includes('食神'))
+  const changes = hits.some((hit) => hit.label.includes('상관') || /伤官|傷官/.test(hit.raw))
+  if (creates && changes) return '식신과 상관'
+  if (changes) return '상관'
+  if (creates) return '식신'
+  return ''
+}
+
+function outputNameOnPillar(scan: ReturnType<typeof scanWealth>, key: string) {
+  return outputNameFromHits(hitsOnPillar(scan.outputHits, key))
+}
+
+function outputNameOnKeys(scan: ReturnType<typeof scanWealth>, keys: string[]) {
+  return outputNameFromHits(outputHitsOnKeys(scan, keys))
+}
+
+function outputGloss(name: string) {
+  if (name === '식신과 상관') {
+    return '식신은 만들어 밖으로 내보내는 힘이고 상관은 기존 방식을 바꾸며 내보내는 힘입니다'
+  }
+  if (name === '상관') return '상관은 기존 방식을 바꾸며 내보내는 힘입니다'
+  if (name === '식신') return '식신은 만들어 밖으로 내보내는 힘입니다'
+  return ''
+}
+
+function wealthNameFromKeys(scan: ReturnType<typeof scanWealth>, keys: string[]) {
+  const zheng = keys.some((key) => hitsOnPillar(scan.zhengCai, key).length > 0)
+  const pian = keys.some((key) => hitsOnPillar(scan.pianCai, key).length > 0)
+  if (zheng && pian) {
+    return '정재 곧 반복되는 보수와 편재 곧 기회에 따라 움직이는 재물'
+  }
+  if (zheng) return '정재 곧 반복되는 보수'
+  if (pian) return '편재 곧 기회에 따라 움직이는 재물'
+  return ''
+}
+
+function wealthNameOnPillar(scan: ReturnType<typeof scanWealth>, key: string) {
+  return wealthNameFromKeys(scan, [key])
+}
+
+function describeSamePillarWorkWealth(scan: ReturnType<typeof scanWealth>, key: string) {
+  const layer = samePillarWorkWealthLayer(scan.outputHits, scan.wealthHits, key)
+  const outputName = outputNameOnPillar(scan, key)
+  const wealthName = wealthNameOnPillar(scan, key)
+  if (!layer || !outputName || !wealthName) return ''
+  const where = lifeArea(key)
+  const layerFact =
+    layer === 'stem'
+      ? '둘 다 천간에 있습니다.'
+      : layer === 'hidden'
+        ? '둘 다 지장간에 있어 겉으로 바로 드러나지 않습니다.'
+        : '한 글자는 천간에 있고 다른 글자는 지장간에 있습니다.'
+  return `${where}의 한 기둥에 ${withGwaWa(outputName)} ${withIGa(wealthName)} 있습니다. ${layerFact} 일을 하면 돈이 들어온다고 보지 않습니다.`
+}
+
+function describeApartWorkWealth(
+  scan: ReturnType<typeof scanWealth>,
+  outputKeys: string[],
+  wealthKeys: string[],
+) {
+  if (!outputKeys.length || !wealthKeys.length) return ''
+  const outputName = outputNameOnKeys(scan, outputKeys)
+  const wealthName = wealthNameFromKeys(scan, wealthKeys)
+  if (!outputName || !wealthName) return ''
+  const outputWhere = areasOf(outputKeys)
+  const wealthWhere = areasOf(wealthKeys)
+  return `${outputWhere}에서 ${withIGa(outputName)} 보이고 ${wealthWhere}에서 ${withIGa(wealthName)} 보입니다. 같은 기둥이 아닙니다.`
+}
+
+function buildWealthPage1(
+  name: string,
+  hourUnknown: boolean,
+  scan: ReturnType<typeof scanWealth>,
+): ThemeDeepPage {
+  const s = readWealthStructure(scan)
+  const both = s.hasRegular && s.hasVariable
+  const regularPeerKeys = s.zhengKeys.filter((key) => s.peerWithMoneyKeys.includes(key))
+  const variablePeerKeys = s.pianKeys.filter((key) => s.peerWithMoneyKeys.includes(key))
+
+  let summary = ''
+  const detail: string[] = []
+
+  if (both) {
+    summary = `${name}님의 재물은 정재와 편재가 다른 자리에 있습니다. 한 결로 읽지 않습니다.`
+    if (s.samePillarBoth) {
+      summary = `${name}님의 재물은 ${areasOf(s.zhengKeys)}에서 정재와 편재가 한 기둥에 섞여 있습니다. 한 결의 돈으로 보이지 않습니다.`
+    }
+    detail.push(
+      `정재는 ${caiPlacesShort(scan.zhengCai)}에 있습니다. 편재는 ${caiPlacesShort(scan.pianCai)}에 있습니다. 전통에서는 정재를 반복되는 보수로 읽고 편재를 기회에 따라 움직이는 재물로 읽습니다.`,
+    )
+  } else if (s.hasRegular) {
+    summary = `${name}님의 재물은 정재를 중심으로 읽습니다. 편재는 이 사주의 중심에 두지 않습니다.`
+    detail.push(`정재는 ${caiPlacesShort(scan.zhengCai)}에 있습니다. 편재는 원국 중심에 두지 않습니다.`)
+  } else if (s.hasVariable) {
+    summary = `${name}님의 재물은 편재를 중심으로 읽습니다. 정재는 이 사주의 중심에 두지 않습니다.`
+    detail.push(`편재는 ${caiPlacesShort(scan.pianCai)}에 있습니다. 정재는 원국 중심에 두지 않습니다.`)
+  } else if (s.hasWork) {
+    summary = `${name}님의 태어난 사주는 정재와 편재로 재물의 결을 나누지 않는 구조입니다.`
+    detail.push('원국에 정재와 편재가 없습니다. 재물복이 없다는 뜻이 아니라 두 갈래로 세우기 어렵다는 뜻입니다.')
   } else {
-    headline = '늘리는 일과 정리하는 일을 함께 봐야 하는 시기입니다.'
-    detail = '한쪽으로만 치우치면 속도는 나는데 잔고가 따라오지 않을 수 있습니다.'
+    summary = `${name}님은 태어난 사주만으로 재물의 성격을 한 가지로 나누기 어려운 구조입니다.`
   }
 
-  if (gan === result.weakest.key || zhi === result.weakest.key) {
-    if (mode === 'widen' || mode === 'drive') {
-      detail = `평소 약했던 ${result.weakest.kr}의 힘을 보완하는 일도 함께 두세요. ${detail}`
+  if (s.hasWealth && s.peerWithMoneyKeys.length) {
+    const peerBits: string[] = []
+    if (regularPeerKeys.length) {
+      peerBits.push(
+        `${areasOf(regularPeerKeys)}에서 ${withGwaWa(s.regularRob ? '겁재' : '비견')} 정재가 한 기둥에 있습니다.`,
+      )
+    }
+    if (variablePeerKeys.length) {
+      peerBits.push(
+        `${areasOf(variablePeerKeys)}에서 ${withGwaWa(s.variableRob ? '겁재' : '비견')} 편재가 한 기둥에 있습니다.`,
+      )
+    }
+    if (peerBits.length) {
+      detail.push(
+        `${peerBits.join(' ')} 전통에서는 그 재를 혼자만의 몫으로만 보기 어렵다고 읽기도 합니다. 공동 사업이나 분쟁이 생긴다고 보지 않습니다.`,
+      )
     }
   }
 
-  let shift = ''
-  if (previous) {
-    const prev = periodMode(previous)
-    if (prev !== mode) {
-      if (mode === 'widen') shift = '지키는 속도보다 사람을 만나 폭을 여는 일이 앞에 놓입니다.'
-      else if (mode === 'earnCareful') shift = '벌기만 하기보다 조건과 잔고를 함께 챙기는 일이 중요해집니다.'
-      else if (mode === 'stabilize') shift = '속도를 내기보다 이미 가진 것을 붙잡는 일이 앞에 놓입니다.'
-      else if (mode === 'focus') shift = '많이 벌리기보다 핵심만 남기는 선택이 중요해집니다.'
-      else if (mode === 'drive') shift = '움직임은 이어가되 기반을 함께 다지는 일이 중요해집니다.'
-      else shift = '한 방향으로만 밀기보다 속도와 정리를 같이 보는 일이 중요해집니다.'
-    }
+  if (hourUnknown) {
+    detail.push('태어난 시간이 확인되지 않아 시주의 재물 글자는 이 장에서 쓰지 않았습니다.')
   }
 
-  return { headline, detail, shift, expand, keep, mode, pair }
+  const uniqueDetail = [...new Set(detail.filter(Boolean))]
+  const page: ThemeDeepPage = {
+    page: 1,
+    title: '전체적인 재물 구조',
+    summary,
+    visual: {
+      kind: 'facts',
+      items: [
+        {
+          label: '재물의 성격',
+          value: both
+            ? s.samePillarBoth
+              ? '정재(반복되는 보수)와 편재(기회에 따라 움직임)가 한 기둥에서 섞임'
+              : '정재(반복되는 보수)와 편재(기회에 따라 움직임)가 다른 곳에 나뉨'
+            : s.hasRegular
+              ? '정재 곧 반복되는 보수가 중심'
+              : s.hasVariable
+                ? '편재 곧 기회에 따라 움직이는 재물이 중심'
+                : '한 가지로 나누기 어려움',
+        },
+        {
+          label: '일과 재물',
+          value: s.workWithMoneyKeys.length
+            ? (s.regularCreates || s.variableCreates) && (s.regularChanges || s.variableChanges)
+              ? '만들어 내는 일과 방식을 바꾸는 일이 재물과 같이 보임'
+              : s.regularChanges || s.variableChanges
+                ? '방식을 바꾸는 일이 재물과 같이 보임'
+                : '만들어 내는 일이 재물과 같이 보임'
+            : s.hasWork
+              ? '만들어 내는 활동이 더 잘 보임'
+              : '뚜렷하지 않음',
+        },
+        {
+          label: '몫의 관계',
+          value: s.peerWithMoneyKeys.length
+            ? '나와 같은 힘과 재가 한 기둥에 있음'
+            : s.hasRegular
+              ? '정재 곧 반복되는 보수가 중심'
+              : s.hasVariable
+                ? '편재 곧 기회에 따라 움직이는 재물이 중심'
+                : s.hasWork
+                  ? '재물 형식을 미리 정하기 어려움'
+                  : '뚜렷하지 않음',
+        },
+      ],
+    },
+    body: uniqueDetail,
+  }
+
+  const visualLines =
+    page.visual?.kind === 'facts' ? page.visual.items.map((item) => `${item.label} ${item.value}`) : []
+  const packed = [page.summary, ...page.body, ...visualLines].join('\n')
+  if (reviewWealthPage1Text(packed)) {
+    page.body = page.body.filter((line) => !reviewWealthPage1Text(line))
+  }
+
+  return page
 }
 
-function pickIncomeShapes(
-  path: ReturnType<typeof incomePath>,
+function buildPagesFromScan(
   result: SajuResult,
-): { primary: { label: string; why: string }; secondary: { label: string; why: string } } {
-  if (path.kind === 'network') {
-    return {
-      primary: {
-        label: '협업형',
-        why: '사람과 일을 나눌 때 성과가 대금으로 바뀌는 결이 읽힙니다. 혼자 끝까지 쥐기보다 역할을 나눈 수입이 잘 맞을 수 있습니다.',
-      },
-      secondary: {
-        label: '프로젝트형',
-        why: '한 건이 끝나면 정산이 보이는 단위가 현금 리듬과 잘 맞을 수 있습니다.',
-      },
-    }
-  }
-  if (path.kind === 'social') {
-    return {
-      primary: {
-        label: '월급형',
-        why: '직장이나 고객처럼 반복되는 관계 안에서 성과가 수입으로 이어질 가능성이 있습니다.',
-      },
-      secondary: {
-        label: '성과형',
-        why: '사람 앞에서 결과가 드러날 때 보상이 따라오기 쉬운 편입니다.',
-      },
-    }
-  }
-  if (path.kind === 'performance') {
-    return {
-      primary: {
-        label: '성과형',
-        why: '시작보다 마감과 완성도가 돈이 들어오는 시점을 가릅니다.',
-      },
-      secondary: {
-        label: '프로젝트형',
-        why: '끝나는 시점이 분명한 일에서 대금이 보이기 쉽습니다.',
-      },
-    }
-  }
-  if (path.kind === 'steady') {
-    return {
-      primary: {
-        label: '월급형',
-        why: '한 가지를 오래 반복해 쌓는 수입이 마음에 잘 맞을 수 있습니다.',
-      },
-      secondary: {
-        label: '부수입형',
-        why: '본업을 흔들지 않는 작은 통로를 곁에 두는 방식이 부담이 적을 수 있습니다.',
-      },
-    }
-  }
-  if (path.kind === 'visible') {
-    return {
-      primary: {
-        label: '성과형',
-        why: '활동과 결과가 눈에 보일 때 수입이 따라오기 쉬운 편입니다.',
-      },
-      secondary: {
-        label: '사업형',
-        why: '스스로 판을 열고 짧게 확인하는 리듬이 동기와 현금을 함께 지키기 쉽습니다. 사업을 하라는 뜻이 아니라 결과가 보이는 구조가 잘 맞을 수 있다는 뜻입니다.',
-      },
-    }
-  }
-  if (path.kind === 'indirect') {
-    return {
-      primary: {
-        label: '부수입형',
-        why: '당장의 항목보다 쌓인 능력과 평판이 나중에 돈으로 바뀌는 결이 있습니다.',
-      },
-      secondary: {
-        label: '프로젝트형',
-        why: '작은 건부터 끝내 보이면 신뢰가 대금으로 이어질 가능성이 있습니다.',
-      },
-    }
-  }
-  const businessFirst = result.dayMaster.key === 'metal' || result.dominant.key === 'metal'
-  return businessFirst
-    ? {
-        primary: {
-          label: '사업형',
-          why: '스스로 정한 기준과 선택이 수입의 문이 되는 편입니다. 특정 업종을 찍는 것은 아닙니다.',
-        },
-        secondary: {
-          label: '프로젝트형',
-          why: '범위를 정해 끝내면 값이 보이기 쉬운 편입니다.',
-        },
-      }
-    : {
-        primary: {
-          label: '프로젝트형',
-          why: '스스로 정한 방식에 오래 머물 때 실제 수입으로 연결되기 쉽습니다.',
-        },
-        secondary: {
-          label: '월급형',
-          why: '흔들리지 않는 기본 수입이 있으면 선택이 덜 급해질 수 있습니다.',
-        },
-      }
-}
+  name: string,
+  hourUnknown: boolean,
+  scan: ReturnType<typeof scanWealth>,
+): ThemeDeepPage[] {
+  const month = result.pillars.find((p) => p.key === 'month')
+  const hour = result.pillars.find((p) => p.key === 'hour')
+  const stemKr = result.dayMasterStemKr
+  const attitude = STEM_ATTITUDE[stemKr] ?? STEM_ATTITUDE.갑
+  const counts = hourUnknown
+    ? countVisibleStemBranch(result.pillars, true).counts
+    : result.elementCounts
+  const letterCount = hourUnknown ? 6 : 8
+  const elementKeys: ElementKey[] = ['wood', 'fire', 'earth', 'metal', 'water']
+  const values = elementKeys.map((key) => counts[key])
+  const max = Math.max(...values)
+  const min = Math.min(...values)
+  const topKeys = elementKeys.filter((key) => counts[key] === max)
+  const uniqueMax = topKeys.length === 1
+  const hasWealth = scan.wealthHits.length > 0
+  const hasOutput = scan.outputHits.length > 0
+  const hasPeer = scan.peerHits.length > 0
+  const monthHits = scan.visibleHits.filter((hit) => hit.pillarKey === 'month')
+  const hourHits = scan.visibleHits.filter((hit) => hit.pillarKey === 'hour')
+  const hourWealth = hourHits.filter((hit) => hit.family === 'wealth')
+  const hourOutput = hourHits.filter((hit) => hit.family === 'output')
+  const dayCount = counts[result.dayMaster.key] ?? 0
+  const wealthEl = KE[result.dayMaster.key]
+  const wealthElCount = counts[wealthEl] ?? 0
+  const bothCai = scan.zhengCai.length > 0 && scan.pianCai.length > 0
+  const hiddenOnly = hasWealth && scan.stemWealth.length === 0 && scan.hiddenWealth.length > 0
+  const stemAndHidden = scan.stemWealth.length > 0 && scan.hiddenWealth.length > 0
+  const struct = readWealthStructure(scan)
 
-function cautionTop3(
-  stemKr: string,
-  hasChong: boolean,
-  hasHe: boolean,
-  pathKind: string,
-  hourKind: 'expand' | 'hold' | 'shift',
-): string[] {
-  const pool: string[] = []
-  if (stemKr === '을' || stemKr === '기' || hasHe) {
-    pool.push('관계 분위기 때문에 급하게 돈을 정하는 것')
+  const clock = new Date()
+  const clockYear = clock.getFullYear()
+  const clockMonth = clock.getMonth() + 1
+  const monthMark = (monthNum: number) => {
+    if (scan.year == null) return `${monthNum}월`
+    if (scan.year < clockYear) return `${monthNum}월 지난 해`
+    if (scan.year > clockYear) return `${monthNum}월`
+    if (monthNum < clockMonth) return `${monthNum}월 지난 달`
+    if (monthNum === clockMonth) return `${monthNum}월 이번 달`
+    return `${monthNum}월 남은 달`
   }
-  if (stemKr === '갑' || stemKr === '임' || stemKr === '병' || pathKind === 'visible' || pathKind === 'network') {
-    pool.push('여러 일을 동시에 벌여 정산이 흐려지는 것')
+  const pastMonths = scan.monthLucks.filter((item) => scan.year === clockYear && item.month < clockMonth)
+  const restMonths = scan.monthLucks.filter((item) => scan.year === clockYear && item.month > clockMonth)
+  const thisMonthLuck = scan.monthLucks.find((item) => scan.year === clockYear && item.month === clockMonth)
+  const page13TimeNote =
+    scan.year == null
+      ? ''
+      : scan.year < clockYear
+        ? `${scan.year}년은 이미 지난 해입니다. 앞으로 올 해처럼 읽지 않습니다.`
+        : scan.year > clockYear
+          ? `${scan.year}년은 아직 오지 않은 해입니다.`
+          : pastMonths.length
+            ? `오늘은 ${clockYear}년 ${clockMonth}월입니다. 1월부터 ${clockMonth - 1}월은 이미 지난 달의 주제입니다. 앞으로 올 달처럼 읽지 않습니다.${
+                restMonths.length ? ` ${clockMonth + 1}월부터는 남은 달의 주제입니다.` : ''
+              }`
+            : `오늘은 ${clockYear}년 ${clockMonth}월입니다.`
+
+  const page3Body: string[] = []
+  const samePillarLines = struct.workWithMoneyKeys
+    .map((key) => describeSamePillarWorkWealth(scan, key))
+    .filter(Boolean)
+  if (samePillarLines.length) {
+    page3Body.push(samePillarLines.join(' '))
   }
-  if (stemKr === '경' || stemKr === '병' || hasChong) {
-    pool.push('큰 지출이나 계약을 즉흥적으로 끝내는 것')
+  if (struct.outputApartKeys.length && struct.wealthApartKeys.length) {
+    const apart = describeApartWorkWealth(scan, struct.outputApartKeys, struct.wealthApartKeys)
+    if (apart) page3Body.push(apart)
+  } else if (struct.outputApartKeys.length && hasWealth && !struct.workWithMoneyKeys.length) {
+    const apart = describeApartWorkWealth(scan, struct.outputApartKeys, scan.wealthPillarKeys)
+    if (apart) page3Body.push(apart)
+  } else if (struct.wealthApartKeys.length && struct.workWithMoneyKeys.length) {
+    const wealthName = wealthNameFromKeys(scan, struct.wealthApartKeys)
+    page3Body.push(
+      `${areasOf(struct.wealthApartKeys)}에서 ${withIGa(wealthName || '재물')} 보입니다. 만들어 내는 힘과 같은 기둥은 아닙니다.`,
+    )
+  } else if (!struct.workWithMoneyKeys.length && hasOutput && hasWealth) {
+    const apart = describeApartWorkWealth(scan, struct.outputKeys, scan.wealthPillarKeys)
+    if (apart) page3Body.push(apart)
+  } else if (hasOutput && !hasWealth) {
+    const where = areasOf(struct.outputKeys)
+    const outputName = outputNameOnKeys(scan, struct.outputKeys)
+    const gloss = outputGloss(outputName)
+    page3Body.push(
+      `${where ? `${where}에서 ` : ''}${withIGa(outputName || '만들어 내는 힘')} 보입니다.${gloss ? ` ${gloss}.` : ''} 원국에 정재와 편재가 없어 이 장에서 재물과의 관계를 그리지 않습니다.`,
+    )
+  } else if (hasWealth && !hasOutput) {
+    const wealthName = wealthNameFromKeys(scan, scan.wealthPillarKeys)
+    page3Body.push(
+      `${wealthName || '재물에 해당하는 글자'}는 있으나 식신과 상관을 한 글자로 세분하기 어렵습니다. 이 장에서는 만들어 내는 힘과 재의 관계를 억지로 보태지 않습니다.`,
+    )
+  } else if (!hasOutput && !hasWealth) {
+    page3Body.push(
+      '식신과 상관을 한 글자로 세분하기 어렵습니다. 이 장에서는 산출 방식을 억지로 나누지 않습니다.',
+    )
   }
-  if (stemKr === '무' || stemKr === '기') {
-    pool.push('결정을 미루다 한 번에 큰돈을 움직이게 되는 것')
-  }
-  if (stemKr === '정' || stemKr === '계' || hourKind === 'shift') {
-    pool.push('생각이 많아져 실행과 정산이 밀리는 것')
-  }
-  if (stemKr === '신') {
-    pool.push('기준이 흔들리거나 너무 가려 타이밍을 놓치는 것')
-  }
-  const unique = [...new Set(pool)]
-  while (unique.length < 3) {
-    const extra = ['들어온 돈을 쓰기 전에 나눠 두지 않는 것', '기대 수입을 확정 수입처럼 쓰는 것', '단기 현금과 오래 둘 돈을 한곳에 섞는 것']
-    for (const item of extra) {
-      if (!unique.includes(item)) unique.push(item)
-      if (unique.length >= 3) break
+  const natalOutputName = outputNameOnKeys(scan, struct.outputKeys)
+  const natalWealthName = wealthNameFromKeys(scan, scan.wealthPillarKeys)
+  const page3Summary = struct.workWithMoneyKeys.length
+    ? '만들어 내는 힘과 재가 같은 기둥에 있는 자리가 있습니다. 가까이 보인다고 식상이 재를 생하는 격이 확정된 것은 아닙니다.'
+    : hasOutput && hasWealth
+      ? '만들어 내는 힘과 재가 원국에 각각 있으나 같은 기둥은 아닙니다. 같은 기둥이 아니라고 식상이 재를 생하는 관계가 없다고 보지 않습니다.'
+      : hasOutput
+        ? `원국에 ${withIGa(natalOutputName)} 있으나 정재와 편재가 없어 만들어 내는 힘과 재물의 관계를 그리지 않습니다.`
+        : '식신과 상관을 이 장에서 세분하기 어렵습니다.'
+
+  const page4CountLead = hourUnknown
+    ? `이 장이 제공하는 정보는 겉 글자의 오행 개수입니다. 제목에 돈의 흐름이라고 적혀 있어도 이 숫자로 그리지 않습니다. 태어난 시간을 모르므로 연주, 월주, 일주의 천간과 지지 여섯 글자만 셉니다. 시주는 넣지 않았습니다.`
+    : `이 장이 제공하는 정보는 겉 글자의 오행 개수입니다. 제목에 돈의 흐름이라고 적혀 있어도 이 숫자로 그리지 않습니다. 네 기둥의 천간과 지지 여덟 글자를 셉니다.`
+  const page4Body = [
+    `${page4CountLead} 지장간과 월령 세력은 넣지 않았습니다. 목 ${counts.wood} 화 ${counts.fire} 토 ${counts.earth} 금 ${counts.metal} 수 ${counts.water}이며 합은 ${letterCount}입니다.`,
+    `일간 ${stemKr}의 오행은 ${result.dayMaster.kr}입니다. 전통에서는 일간이 극하는 오행을 재로 보는데 그 오행은 ${ELEMENTS[wealthEl].kr}이고 이 개수 안에서 ${wealthElCount}개입니다. 일간 자신은 ${dayCount}개입니다. 개수가 곧 재물의 강약이나 흐름은 아닙니다.`,
+  ]
+
+  const page5Body: string[] = []
+  for (const key of ['year', 'month', 'day', 'hour'] as const) {
+    if (hourUnknown && key === 'hour') continue
+    const on = hitsOn(scan.wealthHits, key)
+    if (!on.length) continue
+    const zhengOn = on.some((hit) => hit.label.includes('정재'))
+    const pianOn = on.some((hit) => hit.label.includes('편재'))
+    if (zhengOn && pianOn) {
+      page5Body.push(`${lifeArea(key)}에 정재와 편재가 함께 있습니다. 한 경로로 합치지 않습니다.`)
+    } else if (zhengOn) {
+      page5Body.push(`${lifeArea(key)}에 정재가 있습니다.`)
+    } else if (pianOn) {
+      page5Body.push(`${lifeArea(key)}에 편재가 있습니다.`)
     }
   }
-  return unique.slice(0, 3)
-}
+  if (!hasWealth) {
+    const outputWhere = areasOf(struct.outputKeys)
+    page5Body.push(
+      `원국에 정재와 편재가 없어 경로를 삶의 영역으로 나누지 않습니다.${
+        outputWhere ? ` ${outputWhere}에 있는 만들어 내는 힘을 수입 경로로 바꾸지 않습니다.` : ''
+      }`,
+    )
+  }
 
-function keepHabits(stemKr: string, hasChong: boolean, hasHe: boolean, hourUnknown: boolean): string[] {
-  const items: string[] = []
-  if (stemKr === '임' || stemKr === '병' || stemKr === '갑') {
-    items.push('돈이 들어온 직후 일부를 쓰기 전에 다른 칸으로 나누어 두기')
+  const page6Body: string[] = []
+  page6Body.push(
+    '이 장은 확인된 충, 형, 해, 합이 재물 손실의 근거가 되는지를 봅니다. 관계만으로 손실이 발생한다고 보지 않습니다.',
+  )
+  if (scan.wealthLinks.length) {
+    for (const item of scan.wealthLinks) {
+      page6Body.push(describeWealthLink(item))
+    }
+  } else if (hasPeer && !hasWealth) {
+    page6Body.push(
+      '재가 걸린 충, 형, 해, 합은 확인되지 않습니다. 나와 같은 힘만으로는 손실 패턴을 만들지 않습니다.',
+    )
+  } else {
+    page6Body.push('재가 걸린 충, 형, 해, 합이 없어 손실 패턴을 만들지 않습니다.')
   }
-  if (stemKr === '경' || hasChong) {
-    items.push('큰 지출과 서명은 그날 밤에 끝내지 않고 숫자만 적어 다음 날 다시 보기')
+
+  const page7Body: string[] = []
+  const monthOtherHits = monthHits.filter((hit) => hit.family !== 'daymaster')
+  if (!month) {
+    page7Body.push('사회생활과 맡은 역할을 읽는 칸을 확인하지 못해 사람과 규칙의 영향을 설명하지 않습니다.')
+  } else {
+    const monthFacts = monthHitFacts(monthOtherHits)
+    page7Body.push(
+      `확인한 것은 사회생활을 읽는 칸이 ${pillarCombo(month)}${monthFacts ? `이고 ${withIGa(monthFacts)} 있다는 배치입니다` : '라는 점입니다'}.`,
+    )
+    const trad = envTradOnly(monthOtherHits)
+    if (trad) page7Body.push(`전통에서는 ${trad}.`)
+    const guess = envGuessOnly(monthOtherHits)
+    page7Body.push(
+      guess
+        ? `직업 환경이나 거래 상대의 태도는 이 글자로 확정하지 않습니다. ${guess}`
+        : '직업 환경이나 거래 상대의 태도는 이 글자로 확정하지 않습니다. 환경이 나쁘다는 해석으로 바꾸지 않습니다.',
+    )
   }
-  if (hasHe || stemKr === '을') {
-    items.push('사람 앞에서 돈을 약속하기 전에 범위와 대가를 한 줄로 말하기')
+
+  const page8Body: string[] = []
+  if (hourUnknown) {
+    page8Body.push(
+      '태어난 시간이 없어 시주로 실행과 결과의 연결을 읽지 않습니다. 수입 구조를 시주에서 만들지 않습니다.',
+    )
+  } else {
+    page8Body.push(
+      hour
+        ? `이 장은 실행과 결과가 붙는 칸을 봅니다. 그 칸의 글자는 ${pillarCombo(hour)}입니다.`
+        : '시간 칸을 특정하지 못했습니다.',
+    )
+    if (hourWealth.length && hourOutput.length) {
+      page8Body.push(
+        '만들어 내는 힘과 재가 이 칸에 함께 있는 배치는 3장에서 확인했습니다. 이 장에서 보는 것은 그 기둥이 일을 실행하고 결과를 받는 자리라는 점입니다. 일을 닫으면 수입이 생긴다고 보지 않습니다.',
+      )
+    } else if (hourWealth.length) {
+      page8Body.push(
+        `실행 칸에 ${withIGa(moneyKindPhrase(hourWealth))} 있습니다. 결과를 받는 자리에서 재의 성격이 보인다는 뜻이며 실제 보수가 그 칸에서 발생한다고 보지 않습니다.`,
+      )
+    } else if (hourOutput.length) {
+      page8Body.push(
+        `실행 칸에 ${withIGa(outputKindPhrase(hourOutput))} 있습니다. 만들어 내는 힘이 결과를 받는 자리에 붙어 있는 배치입니다. 원국에 정재와 편재가 없으면 이 힘을 수입 구조로 닫지 않습니다.`,
+      )
+    } else {
+      page8Body.push(
+        '시간 칸에 재물과 만들어 내는 힘이 없습니다. 그 글자로 실행이 부족하다고 보지 않습니다. 일을 닫는 속도는 2장의 일간 성향에서만 참고합니다.',
+      )
+    }
   }
-  if (stemKr === '무' || stemKr === '기') {
-    items.push('미뤄 둔 큰 결정을 한날에 몰아 하지 않고 항목과 날짜를 나눠 적기')
+
+  const page9Body: string[] = []
+  if (!hasWealth) {
+    page9Body.push(
+      '원국에 정재와 편재가 없어 지장간의 재로 읽을 글자가 없습니다. 다른 십성을 속에 숨은 재로 바꾸지 않습니다.',
+    )
+  } else if (hiddenOnly) {
+    page9Body.push(
+      `${withIGa(natalWealthName || '재성')} ${caiPlacesShort(scan.wealthHits)}에 있고 천간에는 없습니다. 전통에서는 지장간의 재를 겉으로 바로 보이지 않는 조건으로 읽습니다. 그 조건이 생활에서 어떻게 나타나는지는 이 글자만으로 확정하지 않습니다.`,
+    )
+  } else if (stemAndHidden) {
+    page9Body.push(
+      `${withIGa(natalWealthName || '재성')} 천간과 지장간에 나뉘어 있습니다. 전통에서는 천간을 겉 조건 지장간을 속 조건으로 읽습니다. 두 칸을 한 시점의 같은 돈으로 묶지 않습니다.`,
+    )
+  } else {
+    page9Body.push(
+      `${withIGa(natalWealthName || '재성')} 천간에만 있습니다. 이 장에서 지장간의 재를 보태지 않습니다.`,
+    )
   }
-  if (stemKr === '정' || stemKr === '계') {
-    items.push('생각이 많아진 주에는 새 지출을 열지 않고 이미 약속된 돈만 처리하기')
+
+  const page10Body: string[] = []
+  if (scan.nowDaYun) {
+    page10Body.push(
+      `이 장은 재물 금액의 흐름을 예측하지 않습니다. 원국은 평생 자리이고 대운은 ${scan.nowDaYun.startYear}년부터 ${scan.nowDaYun.endYear}년 구간이며 세운은 ${scan.year ?? '해당 해'}이고 월운은 그달입니다. 오늘은 ${clockYear}년 ${clockMonth}월입니다. 시간의 칸만 나눈 것이며 수입이 늘거나 줄어든다는 뜻이 아닙니다.`,
+    )
+  } else {
+    page10Body.push('현재 대운을 읽지 못해 확인할 수 있는 시간 흐름을 이 장에서 제시하지 않습니다.')
+  }
+
+  const page11Body: string[] = []
+  if (scan.nowDaYun && scan.nowLuck) {
+    page11Body.push(
+      `지금 대운의 글자는 ${scan.nowDaYun.stemKr}${scan.nowDaYun.branchKr}이고 구간은 ${scan.nowDaYun.startYear}년부터 ${scan.nowDaYun.endYear}년입니다. 중심 글자 ${stemKr} 기준으로 천간의 십성은 ${scan.nowLuck.label}입니다. ${luckTrad(scan.nowLuck)}. 이 십 년의 겉 글자가 그 주제를 가리킨다는 뜻이며 현실 수입이 는다는 뜻이 아닙니다.`,
+    )
+    if (scan.nowLuckLabelInNatal) {
+      page11Body.push(
+        `원국에도 ${withIGa(scan.nowLuck.label)} 있어 이미 보이던 주제가 이 십 년의 겉 글자로 올라온 배치입니다. 원국에 있다고 해서 이 시기에 현실 수입이 는다고 보지 않습니다.`,
+      )
+    } else if (scan.nowLuckFamilyInNatal) {
+      page11Body.push(
+        `원국에 ${withGwaWa(scan.nowLuck.label)} 같은 이름은 없어도 비슷한 주제의 글자는 있습니다. 원국의 그 글자와 지금 대운의 천간을 한 수입으로 합치지 않습니다.`,
+      )
+    } else {
+      page11Body.push(
+        `원국에서 ${withIGa(scan.nowLuck.label)} 뚜렷하지 않은데 대운 천간에 올라 있습니다. 원국에 없던 주제가 이 십 년에 다루는 문제로 올라온 배치입니다. 빈칸을 일반적인 재테크 공식으로 채우지 않고 현실 수입이 는다고도 보지 않습니다.`,
+      )
+    }
+  } else {
+    page11Body.push('현재 대운을 읽지 못했습니다.')
+  }
+
+  const upcomingLines: string[] = []
+  for (const item of scan.upcoming) {
+    const span = `${item.daYun.startAge}세부터 ${item.daYun.endAge}세(${item.daYun.startYear}~${item.daYun.endYear})`
+    const gz = `${item.daYun.stemKr}${item.daYun.branchKr}`
+    if (!item.luck) {
+      upcomingLines.push(`${span}의 대운 글자는 ${gz}입니다. 천간 십성은 이 장에서 읽지 못했습니다.`)
+      continue
+    }
+    upcomingLines.push(
+      `${span} ${gz}. 천간 십성 ${item.luck.label}. ${luckTrad(item.luck)}. ${natalLuckHook(scan, item.luck, hasWealth)}.`,
+    )
+  }
+
+  const pitfallBodies: string[] = []
+  const pitfallNotes: string[] = []
+  if (bothCai && scan.nowLuck?.label === '편재') {
+    pitfallBodies.push(
+      `지금 대운의 편재와 원국 ${areasOf(struct.pianKeys)}의 편재를 한 금액으로 더하는 읽기가 이 사주에서 빠지기 쉽습니다. 이름은 같아도 원국과 대운은 단위가 다릅니다.`,
+    )
+    pitfallNotes.push('원국 편재와 대운 편재를 한 금액으로 더하지 않기')
+  }
+  if (bothCai && !pitfallBodies.length) {
+    pitfallBodies.push(
+      `정재 자리와 편재 자리를 한 통장의 한 줄로만 관리하는 읽기가 이 사주에서 빠지기 쉽습니다. 성격이 다른 두 자리를 한 합계로 지우기 쉽습니다.`,
+    )
+    pitfallNotes.push('두 성격의 자리를 한 합계로 지우지 않기')
+  }
+  if (!hasWealth && scan.nowLuck?.family === 'wealth') {
+    pitfallBodies.push(
+      `원국에 재 글자가 없는데 대운 천간 ${withEulReul(scan.nowLuck.label)} 원국 재복이 생긴 것처럼 읽는 일이 빠지기 쉽습니다.`,
+    )
+    pitfallNotes.push('대운 천간을 원국 재복으로 읽지 않기')
+  }
+  if (struct.zhengKeys.length > 1 && !struct.hasVariable) {
+    pitfallBodies.push(
+      `${areasOf(struct.zhengKeys)}의 정재를 같은 날짜의 같은 돈으로 읽는 일이 빠지기 쉽습니다.`,
+    )
+    pitfallNotes.push('다른 자리의 정재를 한 날짜로 읽지 않기')
   }
   if (hourUnknown) {
-    items.push('매주 같은 요일에 잔고와 나갈 돈을 한 줄로 적어 보기')
-  } else if (items.length < 3) {
-    items.push('새 일을 열기 전에 끝나는 날짜를 먼저 적기')
+    pitfallBodies.push(
+      '시간 미상인데 화면의 시주 칸을 실제 태어난 시간으로 읽는 일이 빠지기 쉽습니다. 그 칸은 해석에 쓰지 않았습니다.',
+    )
+    pitfallNotes.push('화면의 시주 칸을 실제 시간으로 읽지 않기')
   }
-  return [...new Set(items)].slice(0, 4)
-}
+  if (!pitfallBodies.length) {
+    pitfallBodies.push(
+      `이 사주에서 빠지기 쉬운 읽기는 ${stemKr} 일간의 상징을 이번 달 지출 내역의 설명으로 바꾸는 일입니다.`,
+    )
+    pitfallNotes.push('일간 상징을 이번 달 지출의 원인으로 읽지 않기')
+  }
 
-const STEM_ELEMENT: Record<string, ElementKey> = {
-  갑: 'wood',
-  을: 'wood',
-  병: 'fire',
-  정: 'fire',
-  무: 'earth',
-  기: 'earth',
-  경: 'metal',
-  신: 'metal',
-  임: 'water',
-  계: 'water',
-}
+  const directions: string[] = []
+  if (bothCai) {
+    directions.push(
+      `이번 달 입금이 있다면 그 돈이 ${areasOf(struct.zhengKeys)}의 조건에 가깝습니까 아니면 ${areasOf(struct.pianKeys)}의 조건에 가깝습니까. 한쪽으로 정할 수 없으면 미정으로 두십시오.`,
+    )
+  } else if (!hasWealth) {
+    directions.push(
+      '이번 주에 끝낸 일의 결과와 지금 십 년의 주제를 한 문장으로 설명하고 있습니까. 그렇다면 두 질문을 나누었는지 점검하십시오.',
+    )
+  } else if (hiddenOnly) {
+    directions.push(
+      '겉으로 바로 보이는 조건만 적고 끝냈습니까. 지장간의 재 글자가 가리키는 조건을 빼 두지 않았는지 한 번만 확인하십시오.',
+    )
+  } else if (struct.zhengKeys.length > 1) {
+    directions.push(
+      `${areasOf(struct.zhengKeys)}에서 온 돈을 같은 날짜의 한 건으로 적어 두었습니까. 그렇다면 자리를 나누어 다시 보셨습니까.`,
+    )
+  } else {
+    directions.push(
+      `최근 큰 결정을 미룬 이유가 ${stemKr} 일간의 상징과 실제로 같았습니까. 같지 않으면 사주 문장에 맞추어 이유를 고치지 마십시오.`,
+    )
+  }
 
-function monthMoneyLine(
-  monthNum: number,
-  ganZhi: string | undefined,
-  result: SajuResult,
-  hasHe: boolean,
-  hasChong: boolean,
-): string {
-  if (!ganZhi) {
-    return `${monthNum}월은 이번 계산에서 달의 세부 흐름이 비어 있습니다. 한 해의 큰 방향만 기준으로 수입과 고정 지출을 점검해 보세요.`
-  }
-  const nameKr = toHangulChars(ganZhi)
-  const gan = nameKr.slice(0, 1)
-  const branch = nameKr.slice(-1)
-  const zhiEl = BRANCH_ELEMENT[branch]
-  const ganEl = STEM_ELEMENT[gan]
-  const el = zhiEl ?? ganEl
-  if (!el) {
-    return `${monthNum}월은 돈의 출입을 한 줄로 적어 보는 달이 될 수 있습니다. 늘릴지 지킬지를 한 문장으로 정해 보세요.`
-  }
-  const role = ELEMENT_MONEY[el].role
-  const mixed = ganEl && zhiEl && ganEl !== zhiEl
-
-  if (el === result.dominant.key) {
-    return `${monthNum}월은 ${role}이 앞에 놓이기 쉬운 달입니다. 새 수입 후보는 조건만 선명히 보고 본업 리듬이 흔들리지 않는 한 건만 검토하는 편이 잘 맞을 수 있습니다.`
-  }
-  if (el === result.weakest.key) {
-    return `${monthNum}월은 돈을 지키는 일이 먼저인 달입니다. 투자나 큰 계약은 숫자를 따로 적어 두고 생활비가 먼저인지 확인해 보세요.`
-  }
-  if (el === 'water') {
-    if (hasHe) {
-      return `${monthNum}월은 소개나 연결이 돈과 맞닿기 쉬운 달입니다. 사람이 문을 열어 줄 수 있으니 범위와 대가를 먼저 밝히는 쪽이 도움이 됩니다.`
-    }
-    return `${monthNum}월은 정보가 오가고 돈이 머물지 않기 쉬운 달입니다. 들어온 금액의 일부를 바로 쓰기보다 보관 칸으로 옮기는 편이 잘 맞을 수 있습니다.`
-  }
-  if (el === 'fire') {
-    return `${monthNum}월은 드러내고 실행하기 좋은 공기가 있을 수 있습니다. 활동은 이어가되 성과가 보이면 보상의 일부를 먼저 떼어 두는 습관이 도움이 됩니다.`
-  }
-  if (el === 'wood') {
-    return `${monthNum}월은 키우고 넓히려는 마음이 앞설 수 있는 달입니다. 성장을 위한 지출이더라도 이번 달 현금이 버티는지부터 보는 편이 안전할 수 있습니다.`
-  }
-  if (el === 'earth') {
-    return `${monthNum}월은 모으고 점검하는 힘이 살아나기 쉬운 달입니다. 고정 지출과 남는 돈을 정리하고 새 판을 급히 열지 않는 편이 잘 맞을 수 있습니다.`
-  }
-  if (el === 'metal') {
-    const extra = hasChong ? ' 계획이 흔들릴 수 있으니 기한에 쫓긴 서명보다 조건을 다시 읽는 편이 도움이 됩니다.' : ''
-    return `${monthNum}월은 값과 조건을 가르기 좋은 달입니다. 가격을 다시 적고 애매한 약속은 범위만 줄여 두는 편이 돈을 지켜 줄 수 있습니다.${extra}`
-  }
-  const mixNote = mixed ? ' 앞뒤 기운이 달라 선택이 갈리기 쉬우니 늘리는 일과 남기는 일을 같은 날에 하지 않는 편이 리듬을 지켜 줍니다.' : ''
-  return `${monthNum}월은 ${role} 쪽으로 무게가 기울 수 있습니다. 수입이 보이면 그중 얼마를 남길지만 한 줄로 정해 보세요.${mixNote}`
+  return [
+    buildWealthPage1(name, hourUnknown, scan),
+    {
+      page: 2,
+      title: '돈을 대하는 방식',
+      summary: `${stemKr} 중심 글자는 ${attitude.stance}.`,
+      visual: {
+        kind: 'facts',
+        items: [
+          { label: '중심 글자', value: stemKr },
+          { label: '잘 붙을 때', value: attitude.well },
+          { label: '지나칠 때', value: attitude.excess },
+        ],
+      },
+      body: [
+        `이 장은 일간 ${stemKr}의 전통 상징입니다. 상징과 실제 소비 습관은 다릅니다.`,
+        `${attitude.trad}. ${attitude.stance}. ${attitude.decide}.`,
+        `잘 붙을 때는 ${attitude.well}. 지나칠 때는 ${attitude.excess}.`,
+      ],
+    },
+    {
+      page: 3,
+      title: '돈이 만들어지는 방식',
+      summary: page3Summary,
+      highlights: [
+        struct.workWithMoneyKeys.length
+          ? '같은 기둥에 식상(만들어 내는 힘)과 재성이 있음'
+          : hasOutput && hasWealth
+            ? '식상(만들어 내는 힘)과 재성이 다른 기둥에 있음'
+            : hasOutput
+              ? '재성이 원국에 없음'
+              : '식상(만들어 내는 힘)이 뚜렷하지 않음',
+        hasOutput
+          ? natalOutputName
+            ? `${withIGa(natalOutputName)} 원국에 있음`
+            : '만들어 내는 활동이 있음'
+          : '만들어 내는 활동이 뚜렷하지 않음',
+        natalWealthName ? `${withIGa(natalWealthName)} 원국에 있음` : '정재와 편재가 원국에 없음',
+      ],
+      body: page3Body,
+    },
+    {
+      page: 4,
+      title: '오행으로 보는 돈의 흐름',
+      summary: uniqueMax
+        ? `겉 글자 ${letterCount}개의 오행 개수이며 돈의 흐름이 아닙니다. 개수가 가장 많은 오행은 ${ELEMENTS[topKeys[0]].kr} ${max}개입니다.`
+        : `겉 글자 ${letterCount}개의 오행 개수이며 돈의 흐름이 아닙니다. 개수가 가장 많은 오행은 ${joinKr(topKeys.map((key) => ELEMENTS[key].kr))}이며 각각 ${max}개입니다.`,
+      visual: {
+        kind: 'bars',
+        items: elementKeys.map((key) => ({
+          label: ELEMENTS[key].kr,
+          value: counts[key],
+          color: ELEMENTS[key].color,
+          tone: elementTone(counts[key], max, min, !uniqueMax),
+        })),
+      },
+      body: page4Body,
+    },
+    {
+      page: 5,
+      title: '돈이 들어오는 경로',
+      summary: hasWealth
+        ? `재물이 붙는 삶의 영역이 ${joinKr(scan.wealthPillarKeys.map((key) => PALACE[key]?.meaning ?? pillarName(key)))}로 나뉩니다.`
+        : '재물 글자가 붙은 기둥이 없어 경로를 삶의 영역으로 나누지 않습니다.',
+      highlights: hasWealth
+        ? scan.wealthPillarKeys.map((key) => `${PALACE[key]?.meaning ?? pillarName(key)}`)
+        : ['경로를 영역으로 나누지 않음'],
+      body: page5Body,
+    },
+    {
+      page: 6,
+      title: '돈이 새어나가는 패턴',
+      summary: scan.wealthLinks.length
+        ? `확인된 관계는 ${joinKr([...new Set(scan.wealthLinks.map((item) => item.type))])}입니다. 손실의 근거로 확정하지 않습니다.`
+        : '재가 걸린 충, 형, 해, 합이 없어 손실 패턴을 만들지 않습니다.',
+      highlights: scan.wealthLinks.length
+        ? scan.wealthLinks.map((item) => `${linkAreas(item)} ${item.type}`)
+        : ['손실 근거 없음'],
+      body: page6Body,
+    },
+    {
+      page: 7,
+      title: '사람과 환경이 돈에 미치는 영향',
+      summary: month
+        ? monthHitFacts(monthHits.filter((hit) => hit.family !== 'daymaster'))
+          ? `월주는 ${pillarCombo(month)}이고 ${withIGa(monthHitFacts(monthHits.filter((hit) => hit.family !== 'daymaster')))} 있습니다.`
+          : `월주는 ${pillarCombo(month)}입니다. 이 칸의 십성을 세분하기 어렵습니다.`
+        : '사회생활과 맡은 역할을 읽는 칸을 확인하지 못합니다.',
+      visual: month
+        ? {
+            kind: 'facts',
+            items: [
+              { label: '사회생활의 칸', value: pillarCombo(month) },
+              {
+                label: '확인된 십성',
+                value: monthHitFacts(monthHits.filter((hit) => hit.family !== 'daymaster')) || '뚜렷하지 않음',
+              },
+            ],
+          }
+        : undefined,
+      body: page7Body,
+    },
+    {
+      page: 8,
+      title: '실행력과 수입 구조',
+      summary: hourUnknown
+        ? '태어난 시간이 없어 실행과 결과의 연결을 시간 칸으로 읽지 않습니다.'
+        : hourWealth.length && hourOutput.length
+          ? '시간 칸에 재물과 만들어 내는 힘이 함께 있습니다. 수입이 생긴다고 보지 않습니다.'
+          : hourOutput.length
+            ? `시간 칸에 ${withIGa(outputKindPhrase(hourOutput))} 있어 결과를 만들어 내는 힘이 실행 칸에 있습니다.`
+            : hourWealth.length
+              ? `시간 칸에 ${withIGa(moneyKindPhrase(hourWealth))} 있습니다. 실제 보수가 발생한다고 보지 않습니다.`
+              : '시간 칸에 재물과 만들어 내는 힘이 없습니다. 실행력이 부족하다고 보지 않습니다.',
+      visual: hour
+        ? {
+            kind: 'facts',
+            items: [
+              { label: '시간 칸', value: hourUnknown ? '시간 없음' : pillarCombo(hour) },
+              {
+                label: '실행 칸의 힘',
+                value: hourUnknown
+                  ? '읽지 않음'
+                  : joinKr([moneyKindPhrase(hourWealth), outputKindPhrase(hourOutput)].filter(Boolean)) || '뚜렷하지 않음',
+              },
+            ],
+          }
+        : undefined,
+      body: page8Body,
+    },
+    {
+      page: 9,
+      title: '숨겨진 재물 자원',
+      summary: !hasWealth
+        ? '태어난 사주에 재물 글자가 없어 숨은 재 자원으로 읽을 글자가 없습니다.'
+        : stemAndHidden
+          ? '겉으로 드러난 재물과 속에 있는 재물을 같이 보되 같은 성격으로 묶지 않습니다.'
+          : hiddenOnly
+            ? '재물 글자가 속에만 있어 겉 글자만 보면 배치를 놓치기 쉽습니다.'
+            : '재물 글자가 겉에만 있어 이 장에서 속으로 숨은 재물을 만들지 않습니다.',
+      highlights: hasWealth
+        ? [
+            scan.stemWealth.length ? '겉으로 바로 보이는 재물이 있음' : '겉으로 바로 보이는 재물이 없음',
+            scan.hiddenWealth.length ? '바로 드러나지 않는 재물이 있음' : '바로 드러나지 않는 재물이 없음',
+          ]
+        : ['재물 글자가 없음'],
+      body: page9Body,
+    },
+    {
+      page: 10,
+      title: '돈의 흐름과 리듬',
+      summary: scan.nowDaYun
+        ? '원국과 대운과 세운과 월운은 시간의 단위가 다릅니다. 수입의 오르내림으로 읽지 않습니다.'
+        : '현재 대운을 읽지 못해 확인할 수 있는 시간 흐름을 제시하지 않습니다.',
+      body: page10Body,
+    },
+    {
+      page: 11,
+      title: '현재 10년 운에서의 재물 흐름',
+      summary: scan.nowLuck
+        ? `지금 십 년의 주제는 ${luckTheme(scan.nowLuck)}입니다.`
+        : '현재 십 년 구간을 읽지 못했습니다.',
+      visual: scan.nowDaYun
+        ? {
+            kind: 'facts',
+            items: [
+              { label: '지금 십 년', value: `${scan.nowDaYun.stemKr}${scan.nowDaYun.branchKr}` },
+              { label: '연도', value: `${scan.nowDaYun.startYear}년부터 ${scan.nowDaYun.endYear}년` },
+              { label: '십 년의 주제', value: scan.nowLuck ? luckTheme(scan.nowLuck) : '없음' },
+            ],
+          }
+        : undefined,
+      body: page11Body,
+    },
+    {
+      page: 12,
+      title: '앞으로의 재물 축적 흐름',
+      summary: scan.upcoming.length
+        ? '이후 대운의 글자와 십성을 확인하고 원국 배치와의 관련만 구분해 적습니다. 축적 규모는 예측하지 않습니다.'
+        : '이후 십 년 목록이 없습니다.',
+      highlights: scan.upcoming
+        .map((item) =>
+          item.luck ? `${item.daYun.startAge}세 ${luckTheme(item.luck)}` : `${item.daYun.startAge}세 읽지 못함`,
+        )
+        .slice(0, 4),
+      body: [
+        scan.upcoming.length
+          ? '아래는 이후 대운의 글자와 천간 십성 그리고 원국 배치와의 관련입니다. 축적 규모는 예측하지 않습니다.'
+          : '이후 십 년이 확인되지 않습니다.',
+        ...upcomingLines,
+      ],
+    },
+    {
+      page: 13,
+      title: '연도·월별 재물 흐름',
+      summary: scan.yearLuck && scan.year
+        ? `${scan.year}년 세운 글자는 ${displayGanZhi(scan.yearLuck.ganZhi)}이고 천간 십성은 ${scan.yearLuck.label}입니다.`
+        : '올해의 주제를 읽지 못했습니다.',
+      visual: {
+        kind: 'facts',
+        items: [
+          ...(scan.year && scan.yearLuck
+            ? [{ label: '올해 세운', value: `${displayGanZhi(scan.yearLuck.ganZhi)} · ${scan.yearLuck.label}` }]
+            : []),
+          ...scan.monthLucks.map((item) => ({
+            label: monthMark(item.month),
+            value: `${displayGanZhi(item.luck.ganZhi)} · ${item.luck.label}`,
+          })),
+        ],
+      },
+      body: [
+        scan.yearLuck && scan.year
+          ? `${scan.year}년 세운 글자는 ${displayGanZhi(scan.yearLuck.ganZhi)}입니다. 일간 ${stemKr} 기준 천간 십성은 ${scan.yearLuck.label}이며 전통에서는 ${withEuroRo(luckTheme(scan.yearLuck))} 읽습니다. ${page13TimeNote}`
+          : '올해의 주제를 읽지 못했습니다.',
+        pastMonths.length
+          ? `지난 달의 월운은 ${joinKr(
+              pastMonths.map((item) => `${item.month}월 ${displayGanZhi(item.luck.ganZhi)} ${item.luck.label}`),
+            )}입니다.`
+          : '',
+        thisMonthLuck
+          ? `${clockMonth}월 이번 달의 월운은 ${displayGanZhi(thisMonthLuck.luck.ganZhi)}이고 천간 십성은 ${thisMonthLuck.luck.label}입니다. 전통에서는 ${withEuroRo(luckTheme(thisMonthLuck.luck))} 읽습니다.`
+          : '',
+        restMonths.length
+          ? `남은 달의 월운은 ${joinKr(
+              restMonths.map((item) => `${item.month}월 ${displayGanZhi(item.luck.ganZhi)} ${item.luck.label}`),
+            )}입니다.`
+          : '',
+        '위 목록은 월운의 글자와 십성입니다. 달의 손익을 예측한 결과가 아닙니다.',
+      ].filter(Boolean),
+    },
+    {
+      page: 14,
+      title: '놓치기 쉬운 재물 포인트',
+      summary: '이 사주를 읽을 때 놓치기 쉬운 해석상의 주의점만 남깁니다. 실천 목록으로 바꾸지 않습니다.',
+      highlights: pitfallNotes.slice(0, 4),
+      body: pitfallBodies,
+    },
+    {
+      page: 15,
+      title: '나에게 맞는 재물 전략',
+      summary: '확인된 배치를 자기 기록과 대조해 볼 질문만 남깁니다. 저축과 투자 방법은 처방하지 않습니다.',
+      visual: {
+        kind: 'facts',
+        items: [
+          { label: '중심 글자', value: stemKr },
+          {
+            label: '재물의 성격',
+            value: bothCai
+              ? '정재(반복되는 보수)와 편재(기회에 따라 움직임)가 함께 있음'
+              : scan.zhengCai.length
+                ? '정재 곧 반복되는 보수가 중심'
+                : scan.pianCai.length
+                  ? '편재 곧 기회에 따라 움직이는 재물이 중심'
+                  : '한 가지로 나누기 어려움',
+          },
+          { label: '지금 십 년', value: scan.nowLuck ? luckTheme(scan.nowLuck) : '없음' },
+        ],
+      },
+      body: directions,
+      actions: [
+        bothCai
+          ? '이번 달 입금이 반복되는 보수에 가깝습니까 아니면 기회에 따른 돈에 가깝습니까'
+          : !hasWealth
+            ? '끝낸 일의 결과와 지금 십 년의 주제를 한 문장으로 말하고 있습니까'
+            : hiddenOnly
+              ? '겉으로 바로 보이는 조건만 적고 끝내지는 않았습니까'
+              : '다른 자리의 돈을 같은 날짜의 한 건으로 적지는 않았습니까',
+        '최근 큰 지출의 이유를 사주 문장에 맞추어 고치고 있지는 않습니까',
+      ],
+    },
+  ]
 }
 
 export function buildWealthDeepPages(
@@ -613,398 +1185,6 @@ export function buildWealthDeepPages(
   name: string,
   hourUnknown: boolean,
 ): ThemeDeepPage[] {
-  const day = result.pillars.find((p) => p.key === 'day')
-  const month = result.pillars.find((p) => p.key === 'month')
-  const hour = result.pillars.find((p) => p.key === 'hour')
-  const combo = day ? pillarCombo(day) : result.dayMasterStemKr
-  const stemKr = result.dayMasterStemKr
-  const stemMoney = STEM_MONEY[stemKr] ?? STEM_MONEY.갑
-  const wealth = wealthPillars(result.pillars)
-  const he = filterInteractions(result, ['천간합', '지지육합', '지지삼합'])
-  const chong = filterInteractions(result, ['천간충', '지지충', '지지형', '지지해', '원진'])
-  const daYun = currentDaYun(result)
-  const seun = currentLiuNian(result)
-  const upcoming = result.daYun.filter((_, i) => i > result.currentDaYunIndex).slice(0, 4)
-  const counts = result.elementCounts
-  const values = Object.values(counts)
-  const max = Math.max(...values)
-  const min = Math.min(...values)
-  const elementKeys: ElementKey[] = ['wood', 'fire', 'earth', 'metal', 'water']
-  const strongEl = ELEMENT_MONEY[result.dominant.key]
-  const softEl = ELEMENT_MONEY[result.weakest.key]
-  const daYunName = daYun ? `${daYun.stemKr}${daYun.branchKr}` : ''
-  const path = incomePath(result, he, wealth)
-  const env = month ? ANIMAL_ENV[month.animal] : null
-  const hourKind = hour ? diShiKind(hour.diShi) : 'shift'
-  const dayKind = day ? diShiKind(day.diShi) : 'shift'
-  const hidden = hiddenTheme(result.pillars.flatMap((p) => p.hideGan))
-  const hasKong = result.pillars.some((p) => p.xunKong)
-  const spendLine = clashSpend(stemKr, chong.length > 0)
-  const sameCore = result.dayMaster.key === result.dominant.key
-  const nowPortrait = daYun ? daYunPortrait(daYun, result) : null
-  const nextPortrait = upcoming[0] ? daYunPortrait(upcoming[0], result, daYun) : null
-
-  const shapes = pickIncomeShapes(path, result)
-  const cautions = cautionTop3(stemKr, chong.length > 0, he.length > 0, path.kind, hourKind)
-  const habits = keepHabits(stemKr, chong.length > 0, he.length > 0, hourUnknown)
-  const monthLines = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((monthNum) => {
-    const entry = result.currentLiuYue.find((item) => item.month === monthNum)
-    return monthMoneyLine(monthNum, entry?.ganZhi, result, he.length > 0, chong.length > 0)
-  })
-  const wealthPathLines = wealth.length
-    ? wealth.map((p) => {
-        if (p.key === 'year') return '오래 이어지는 배경에서 수입이 생길 수 있습니다. 한 번 열린 길이 쉽게 끊기지 않는 편입니다.'
-        if (p.key === 'month') return '직장이나 고객을 상대하는 일에서 성과가 수입으로 이어질 가능성이 있습니다.'
-        if (p.key === 'day') return '환경보다 스스로 정한 선택과 태도가 수입의 문이 되기 쉬운 편입니다.'
-        return '일을 끝까지 마감할 때 대금이 들어오기 쉽습니다. 끝내는 힘이 실제 수입 시점을 가릅니다.'
-      })
-    : ['당장 재물 항목이 약해 보여도 쌓인 능력과 신뢰를 거쳐 나중에 수입이 될 수 있습니다.']
-  const oneSentence = `${name}님은 ${stemMoney.earn} 움직이며 ${path.label}입니다.`
-  const nowFocus = nowPortrait
-    ? `${nowPortrait.headline} ${nowPortrait.detail}`
-    : '지금 십 년을 특정하지 못했다면 버는 결을 지키되 남는 돈을 먼저 챙기는 편이 흔들리지 않습니다.'
-
-  return [
-    {
-      page: 1,
-      title: '전체적인 재물 구조',
-      summary: `${name}님은 ${path.label}입니다. 돈을 만들 때는 ${stemMoney.earn} 버는 결이 잘 맞습니다. 지킬 때는 ${softEl.keep}`,
-      visual: {
-        kind: 'facts',
-        items: [
-          { label: '나를 나타내는 조합', value: combo },
-          { label: '돈을 만드는 결', value: stemMoney.earn },
-          { label: '두드러진 흐름', value: `${result.dominant.kr} · ${strongEl.role}` },
-          { label: '보완이 필요한 흐름', value: `${result.weakest.kr} · ${softEl.role}` },
-        ],
-      },
-      highlights: [
-        `만드는 방식: ${stemMoney.earn} 움직일 때 성과가 수입으로 이어질 가능성이 있습니다.`,
-        `지키는 방식: ${softEl.keep}`,
-        sameCore
-          ? '움직이는 방식: 남의 속도보다 스스로 정한 원칙으로 돈을 밀기 쉬운 편입니다.'
-          : '움직이는 방식: 직장이나 거래의 공기가 수입의 크기에 영향을 주기 쉬운 편입니다.',
-      ],
-      body: [
-        `사주에서 나를 나타내는 중심 기운을 일간이라고 합니다. 쉽게 말하면 돈 앞에서 먼저 나오는 태도입니다. ${quotedWith(stemKr, eunNeun)} ${stemMoney.image}${euroRo(stemMoney.image)} 읽히며 '${combo}' 조합이 현실에서 돈을 다루는 첫 얼굴입니다.`,
-        `두드러진 힘은 ${result.dominant.kr}입니다. 일상에서는 ${strongEl.role}으로 나타납니다. ${strongEl.make} 상대적으로 ${withEunNeun(result.weakest.kr)} ${softEl.role}이 약해 보일 수 있습니다. 부족한 것이 실패라는 뜻이 아니라 버는 속도와 남기는 속도가 다르다는 뜻입니다.`,
-        sameCore
-          ? '나를 나타내는 힘과 가장 두드러진 힘이 같아서 주변의 속도보다 스스로 정한 원칙으로 돈을 밀기 쉬운 편입니다. 전체 구조는 확장과 주도 쪽에 무게가 있습니다.'
-          : `나를 나타내는 ${result.dayMaster.kr}${gwaWa(result.dayMaster.kr)} 두드러진 ${result.dominant.kr}의 성격이 달라 혼자만의 속도보다 직장이나 거래의 공기가 수입 크기에 영향을 주기 쉬운 편입니다.`,
-        `돈을 만들 때는 ${stemMoney.earn} 움직일 때 강점이 살아날 가능성이 있습니다. 남기는 쪽은 ${softEl.keep}`,
-        hourUnknown
-          ? '출생시간이 입력되지 않아 시간에 관련된 부분은 참고용으로 해석됩니다. 실행과 대금이 들어오는 시점은 실제 생활 습관과 함께 읽어 주세요.'
-          : '입력하신 출생 시간과 지역 시차를 반영해 계산했습니다.',
-      ],
-    },
-    {
-      page: 2,
-      title: '돈을 대하는 방식',
-      summary: `돈을 벌 때는 ${stemMoney.earn} 움직이는 편이 자연스럽습니다. 쓸 때는 ${stemMoney.spend}. 모을 때는 ${stemMoney.save}`,
-      visual: {
-        kind: 'facts',
-        items: [
-          { label: '기본 태도', value: stemKr },
-          { label: '벌 때의 결', value: stemMoney.earn },
-        ],
-      },
-      body: [
-        `'${combo}'의 앞자리 ${quotedWith(stemKr, eunNeun)} 돈 앞의 기본 태도입니다. ${stemMoney.image}이므로 기회가 와도 그 태도가 먼저 나옵니다.`,
-        `벌 때는 ${stemMoney.earn} 움직이는 장면이 자연스럽습니다. 월급이나 대금이 들어온 날에도 다음 계획부터 그리기 쉬운 편입니다.`,
-        `쓸 때는 ${stemMoney.spend}. 장바구니나 계약서 앞에서 그 버릇이 먼저 손을 뻗습니다.`,
-        `모을 때는 ${stemMoney.save}. 버는 힘만 쓰면 쓰는 속도가 빨라지고 남기는 힘이 약해질 수 있습니다.`,
-      ],
-    },
-    {
-      page: 3,
-      title: '돈이 만들어지는 방식',
-      summary: `상대적으로 ${shapes.primary.label} 수입이 잘 맞을 수 있습니다. 곁에 ${shapes.secondary.label}을 두는 방식도 무리가 적을 수 있습니다.`,
-      highlights: [
-        `${shapes.primary.label}: ${shapes.primary.why}`,
-        `${shapes.secondary.label}: ${shapes.secondary.why}`,
-      ],
-      body: [
-        '직업 이름을 찍는 분석이 아닙니다. 성과가 언제 통장에 찍히는지를 보는 것입니다. 월급형, 프로젝트형, 성과형, 협업형, 부수입형 그리고 사업형 가운데 상대적으로 숨이 덜 가쁜 결을 고른 것입니다.',
-        `${shapes.primary.label}이 앞에 놓입니다. ${shapes.primary.why}`,
-        `${shapes.secondary.label}은 본업을 흔들지 않는 보조 결로 읽힙니다. ${shapes.secondary.why}`,
-        '특정 직업을 바꾸라는 뜻이 아닙니다. 지금 하는 일 안에서도 정산 단위와 보상 방식을 그 결에 가깝게 맞추면 됩니다.',
-      ],
-    },
-    {
-      page: 4,
-      title: '오행으로 보는 돈의 흐름',
-      summary: `${withEunNeun(result.dominant.kr)} ${strongEl.role}${eulReul(strongEl.role)} 이끕니다. ${withEunNeun(result.weakest.kr)} ${softEl.role}${eulReul(softEl.role)} 보완할 때 버는 속도와 남는 속도가 맞춰질 수 있습니다.`,
-      visual: {
-        kind: 'bars',
-        items: elementKeys.map((key) => ({
-          label: `${ELEMENTS[key].kr} · ${ELEMENT_MONEY[key].role}`,
-          value: counts[key],
-          color: ELEMENTS[key].color,
-          tone: elementTone(counts[key], max, min),
-        })),
-      },
-      body: [
-        '사주에서 오행은 나무, 불, 흙, 쇠 그리고 물의 다섯 기운입니다. 쉽게 말하면 돈을 키우고 드러내고 모으고 정리하고 흐르게 하는 힘의 비율입니다. 숫자가 많고 적음보다 어떤 힘이 만들고 어떤 힘이 남기는지가 중요합니다.',
-        `${withEunNeun(result.dominant.kr)} 가장 두드러집니다. ${strongEl.make} ${stemMoney.earn} 버는 태도와 만나면 수입을 키우는 속도가 빨라질 수 있습니다.`,
-        `${withEunNeun(result.weakest.kr)} 상대적으로 적습니다. 나쁜 점수라는 뜻이 아닙니다. ${softEl.keep}`,
-        `${result.dominant.kr}만 따르면 만들기는 쉬운데 정리가 늦고 ${result.weakest.kr}만 의식하면 문이 좁아질 수 있습니다. 둘을 같은 날에 밀어붙이기보다 무게를 나누는 편이 잘 맞을 수 있습니다.`,
-      ],
-    },
-    {
-      page: 5,
-      title: '돈이 들어오는 경로',
-      summary: wealth.length
-        ? '성과가 실제 수입으로 바뀌는 자리가 사주에 찍혀 있습니다. 직업보다 그 자리가 언제 통장에 닿는지를 보면 됩니다.'
-        : '직접 재물 자리가 약해 보여도 능력과 신뢰를 거쳐 들어오는 우회 경로가 있을 수 있습니다.',
-      highlights: wealthPathLines,
-      body: [
-        '재물과 맞닿는 자리는 직업 이름이 아니라 돈이 들어오는 통로입니다. 연 단위의 배경, 직장이나 고객, 나의 선택 그리고 마감의 손 가운데 어디에 무게가 있는지를 봅니다.',
-        wealth.length
-          ? `${path.detail} ${stemMoney.earn} 버는 태도와 겹치면 그 통로가 더 선명해집니다.`
-          : `${path.detail} 재물 자리가 약하다고 수입이 없다는 뜻이 아닙니다. ${stemMoney.earn} 강점을 우회로 삼을 수 있습니다.`,
-        he.length
-          ? '사람 사이에서 새 일이 소개되는 길이 열려 있을 수 있습니다. 그 길은 수입 통로 중 하나일 뿐이며 조건이 흐리면 수입보다 오해가 먼저 쌓일 수 있습니다.'
-          : '사람 연결이 약하면 지분을 나누는 일보다 스스로 정산이 끝나는 통로가 마음이 편할 수 있습니다.',
-      ],
-    },
-    {
-      page: 6,
-      title: '돈이 새어나가는 패턴',
-      summary: spendLine,
-      highlights: habits,
-      body: [
-        '서로 다른 기운이 강하게 부딪히는 구조가 있으면 계획보다 실제 지출이나 일정이 갑자기 달라질 수 있습니다. 이별이나 질병이 아니라 돈의 타이밍이 어긋나는 신호로 읽습니다.',
-        spendLine,
-        chong.length
-          ? '현실에서는 기한에 쫓긴 서명, 분위기에 맞춘 부담 그리고 수입보다 빨라지는 지출로 나타나기 쉽습니다.'
-          : '큰 충돌이 없어도 같은 쓰는 습관이 반복되면 구멍이 다시 열립니다.',
-        `돈을 지키는 방식은 앞에서 읽힌 버릇과 맞춰야 합니다. ${habits.map((item) => `${item}.`).join(' ')}`,
-      ],
-    },
-    {
-      page: 7,
-      title: '사람과 환경이 돈에 미치는 영향',
-      summary: env
-        ? `${env.fit}에서 재물 흐름이 살아나고 ${env.drain}에서는 같은 노력도 덜 남을 수 있습니다.`
-        : '직장이나 거래처처럼 사람과 맞닿는 환경이 수입의 효율을 가릅니다.',
-      visual: month
-        ? {
-            kind: 'facts',
-            items: [
-              { label: '직장·거래와 맞닿는 기운', value: pillarCombo(month) },
-              { label: '잘 맞는 결', value: env?.fit ?? '환경에 따라 갈림' },
-            ],
-          }
-        : undefined,
-      body: [
-        '태어난 달의 기둥은 직장이나 거래처처럼 세상과 맞닿아 자원을 얻는 토양입니다. 직업 이름보다 어떤 공기에서 돈이 잘 남는지가 중요합니다.',
-        month && env
-          ? `'${pillarCombo(month)}'에는 ${month.animal}의 리듬이 섞여 있습니다. ${env.fit}에서는 성과가 실제 수입으로 바뀌기 쉽고 ${env.drain}에서는 노력 대비 남는 돈이 줄어들 수 있습니다.`
-          : '달의 기둥을 읽지 못해 환경은 다른 기둥과 함께 참고합니다.',
-        '사람이 많은 자리가 항상 이득은 아닙니다. 소음과 눈치가 많으면 같은 성과도 현금으로 덜 남을 수 있습니다. 반대로 너무 고요한 자리는 기회가 늦게 보일 수 있습니다. 내 토양에 맞는 밀도만 고르면 됩니다.',
-      ].filter(Boolean),
-    },
-    {
-      page: 8,
-      title: '실행력과 수입 구조',
-      summary: hourUnknown
-        ? '출생시간이 입력되지 않아 실행력은 참고용입니다. 정산 요일을 정해 마감을 눈에 보이게 하는 편이 좋습니다.'
-        : hourKind === 'expand'
-          ? '시작과 확장은 빠른 편이라 짧은 주기로 결과를 확인하는 실행이 대금이 들어오는 데 잘 맞을 수 있습니다.'
-          : hourKind === 'hold'
-            ? '꾸준히 쌓고 지키는 실행이 잘 맞을 수 있습니다. 새 일을 많이 열기보다 끝내는 속도가 수입을 가릅니다.'
-            : '시작과 마감의 속도가 어긋나기 쉬워 마감일을 먼저 적는 실행이 필요합니다.',
-      visual: hour
-        ? {
-            kind: 'facts',
-            items: [
-              { label: '실행의 기운', value: hourUnknown ? '참고용' : pillarCombo(hour) },
-              { label: '실행의 결', value: hourUnknown ? '생활 습관으로 보완' : hourKind === 'expand' ? '속도를 내는 편' : hourKind === 'hold' ? '쌓아 가는 편' : '전환이 잦은 편' },
-            ],
-          }
-        : undefined,
-      body: [
-        '태어난 시의 기둥은 계획한 돈을 실제로 움직이게 하는 손입니다. 자녀나 가정의 이야기가 아니라 대금이 들어오고 마감이 끝나는 리듬입니다.',
-        hourUnknown
-          ? '출생시간이 입력되지 않아 시간에 관련된 부분은 참고용으로 해석됩니다. 매주 같은 날에 잔고를 확인하는 습관으로 보완해 주세요.'
-          : hourKind === 'expand'
-            ? `'${hour ? pillarCombo(hour) : ''}' 리듬은 속도를 내기 쉽습니다. 시작은 빠른데 마무리가 밀리면 현금이 늦게 들어옵니다. 짧은 주기 정산이 잘 맞을 수 있습니다.`
-            : hourKind === 'hold'
-              ? `'${hour ? pillarCombo(hour) : ''}' 리듬은 쌓아 가는 편입니다. 새 일을 많이 열기보다 하나를 끝내는 속도가 수입의 질을 가릅니다.`
-              : `'${hour ? pillarCombo(hour) : ''}' 리듬은 전환이 잦습니다. 시작과 마감이 어긋나기 쉬우니 마감일을 먼저 적고 그다음에 시작하는 편이 좋습니다.`,
-        `앞에서 고른 ${shapes.primary.label}이 실제 돈이 되려면 이 손의 속도가 맞아야 합니다. 생각만 많고 마감이 없으면 구조가 좋아도 통장이 늦게 움직입니다.`,
-      ],
-    },
-    {
-      page: 9,
-      title: '숨겨진 재물 자원',
-      summary: hidden.length
-        ? `당장 수입으로 보이지 않지만 시간이 지나 활용할 수 있는 자원이 있습니다. ${joinKr(hidden)}처럼 이미 가지고 있으면서도 아직 돈으로 쓰지 않은 힘이 있을 수 있습니다.`
-        : '숨은 자원보다 이미 보이는 수입 구조를 다듬는 편이 먼저일 수 있습니다.',
-      highlights: hidden.length
-        ? hidden.map((item) => `${withEunNeun(item)} 당장의 월급 항목이 아니라 나중에 부수입이나 전문성으로 쓰일 수 있습니다.`)
-        : ['지금은 보이는 통로를 단순화하는 것이 우선일 수 있습니다.'],
-      body: [
-        '겉으로 바로 드러나지 않는 기운은 지금 안 쓰는 능력으로 읽으면 됩니다.',
-        hidden.length
-          ? `${joinKr(hidden)}처럼 이미 가지고 있는 힘이 있습니다. 본업만 보지 말고 오래 쌓인 경험, 기술, 오래된 인연 그리고 이미 가진 능력을 자산 목록에 올려 두는 편이 맞습니다.`
-          : '숨은 자원이 뚜렷하지 않으면 억지로 부수입을 만들기보다 이미 있는 수입 통로를 깊게 쓰는 편이 낫습니다.',
-        '큰돈이 생긴다는 보장은 아닙니다. 익숙한 태도만 쓰고 숨어 있는 힘을 안 쓰면 버는 길이 좁아 보일 수 있습니다.',
-      ],
-    },
-    {
-      page: 10,
-      title: '돈의 흐름과 리듬',
-      summary:
-        dayKind === 'expand' || hourKind === 'expand'
-          ? '속도를 내는 구간과 지키는 구간이 함께 있습니다. 늘리는 시도를 검토하되 들어온 돈을 바로 다음 계획에 묶지 않는 편이 좋습니다.'
-          : '속도를 내기보다 지키는 리듬이 더 또렷합니다. 무리한 확장보다 현금이 남는 주기를 만드는 것이 중요할 수 있습니다.',
-      body: [
-        '돈이 들어오고 나가는 페이스는 시기마다 다릅니다. 속도를 낼 때와 지킬 때로 나누면 충분합니다.',
-        dayKind === 'expand'
-          ? '나를 나타내는 리듬에서는 붙잡는 힘이 살아 있어 수입을 늘리는 시도가 잘 맞을 수 있습니다. 다만 들어온 돈을 바로 새 계획에 연결하면 속도만 빠르고 잔고는 느릴 수 있습니다.'
-          : '나를 나타내는 리듬에서는 지키는 결이 더 또렷합니다. 초조하게 판을 키우기보다 반복 가능한 수입을 먼저 두는 편이 맞을 수 있습니다.',
-        hourUnknown
-          ? '실행 리듬의 페이스는 시간이 없어 참고용입니다. 생활에서 마감이 밀리는 주가 곧 힌트입니다.'
-          : hourKind === 'hold'
-            ? '일을 실제로 처리하는 리듬에서는 쌓는 페이스가 강해 꾸준함이 돈을 남깁니다.'
-            : '일을 실제로 처리하는 리듬에서는 움직임이 빨라 짧은 주기로 결과를 보는 편이 맞습니다. 들어온 날과 쓰는 날을 같은 날에 두지 마세요.',
-      ],
-    },
-    {
-      page: 11,
-      title: '현재 10년 운에서의 재물 흐름',
-      summary: daYun && nowPortrait
-        ? `평소 당신은 ${stemMoney.earn} 움직이는 성향입니다. 지금 십 년은 ${nowPortrait.headline} ${nowPortrait.detail}`
-        : '현재 십 년 흐름을 특정하지 못해 기본 재물 구조를 기준으로 읽어 주세요.',
-      visual: daYun
-        ? {
-            kind: 'facts',
-            items: [
-              { label: '지금 십 년', value: daYunName },
-              { label: '해당 나이', value: `${daYun.startAge}세부터 ${daYun.endAge}세` },
-              { label: '해당 연도', value: `${daYun.startYear}년부터 ${daYun.endYear}년` },
-              { label: '배경', value: `${withGwaWa(daYun.ganElement.kr)} ${daYun.zhiElement.kr}` },
-            ],
-          }
-        : undefined,
-      body: [
-        '사주에서 대략 십 년 단위로 바뀌는 삶의 배경을 대운이라고 합니다. 쉽게 말하면 같은 당신이 어떤 공기 위에 놓이는지가 바뀌는 것입니다. 성격이 통째로 바뀐다는 뜻이 아닙니다.',
-        daYun && nowPortrait
-          ? `지금 구간은 '${daYunName}'입니다. ${stemMoney.earn} 버는 태도 위에 ${nowPortrait.pair}의 배경이 깔립니다. ${nowPortrait.headline} ${nowPortrait.detail}`
-          : '현재 십 년을 특정하지 못했습니다.',
-        seun
-          ? `${seun.year}년은 그 십 년 위에 얹히는 한 해입니다. 올해는 늘릴지 지킬지를 먼저 정한 뒤 월 단위를 보세요.`
-          : '올해 흐름은 십 년 단위로만 참고합니다.',
-        nowPortrait?.expand
-          ? '이 시기에는 새 수입 후보를 보되 본업 현금이 흔들리지 않는 선만 시험하는 편이 잘 맞을 수 있습니다.'
-          : nowPortrait?.keep
-            ? '이 시기에는 새 판을 많이 열기보다 이미 들어오는 돈을 남기는 쪽이 잘 맞을 수 있습니다.'
-            : '이 시기에는 늘리는 일과 남기는 일의 비중을 한 문장으로 정해 두는 편이 흔들리지 않습니다.',
-      ],
-    },
-    {
-      page: 12,
-      title: '앞으로의 재물 축적 흐름',
-      summary: nextPortrait
-        ? `다음 큰 구간은 ${upcoming[0].startAge}세부터입니다. ${nextPortrait.headline} ${nextPortrait.detail}`
-        : '이후 큰 구간이 많이 남아 있지 않다면 지금 가진 것을 정리하는 쪽이 더 중요할 수 있습니다.',
-      body: [
-        upcoming.length
-          ? '앞으로의 구간은 나이와 연도로 나뉩니다. 이름보다 그 시기에 돈을 어떻게 바라볼지가 중요합니다.'
-          : '이후 목록이 짧다면 새로운 확장보다 지금 구간에서 지키는 전략이 우선입니다.',
-        ...upcoming.map((d, index) => {
-          const prev = index === 0 ? daYun : upcoming[index - 1]
-          const portrait = daYunPortrait(d, result, prev)
-          const shift = portrait.shift ? ` ${portrait.shift}` : ''
-          return `${d.startAge}세부터 ${d.endAge}세(${d.startYear}~${d.endYear})는 ${portrait.pair}의 배경이 함께합니다.${shift} ${portrait.headline} ${portrait.detail}`
-        }),
-      ],
-    },
-    {
-      page: 13,
-      title: '연도·월별 재물 흐름',
-      summary: seun
-        ? `${seun.year}년은 지금 십 년의 결 위에 한 해의 리듬이 얹힙니다. 아래 달은 좋음과 나쁨이 아니라 늘릴지 지킬지의 무게입니다.`
-        : '올해 흐름을 특정하지 못해 십 년 단위로만 타이밍을 가늠합니다.',
-      visual: seun
-        ? {
-            kind: 'facts',
-            items: [{ label: '올해의 바탕', value: `${seun.year}년` }],
-          }
-        : undefined,
-      highlights: (() => {
-        const months = result.currentLiuYue
-          .map((m) => {
-            const nameKr = toHangulChars(m.ganZhi)
-            const branch = nameKr.slice(-1)
-            const el = BRANCH_ELEMENT[branch]
-            return { month: m.month, el }
-          })
-          .filter((m) => m.el)
-        const active = months.filter((m) => m.el === result.dominant.key).map((m) => `${m.month}월`)
-        const careful = months.filter((m) => m.el === result.weakest.key).map((m) => `${m.month}월`)
-        const items: string[] = []
-        if (active.length && active.length <= 6) {
-          items.push(`${joinKr(active)}은 새 수입 후보를 검토하기 쉬운 달입니다.`)
-        }
-        if (careful.length && careful.length <= 6) {
-          items.push(`${joinKr(careful)}은 큰 지출과 계약을 보수적으로 보는 편이 좋습니다.`)
-        }
-        if (!items.length) {
-          items.push('달마다 이름이 달라도 결이 크게 갈리지 않으면 한 해의 큰 방향만 지키면 됩니다.')
-        }
-        return items
-      })(),
-      body: [
-        seun
-          ? `${seun.year}년은 ${nowPortrait ? nowPortrait.headline : '지금 십 년의 결을 한 해 단위로 읽는 해입니다.'} 월별 흐름은 실제 계산된 달의 기운을 기준으로 합니다.`
-          : '올해를 특정하지 못해 월 단위는 참고만 합니다.',
-        ...monthLines,
-      ],
-    },
-    {
-      page: 14,
-      title: '놓치기 쉬운 재물 포인트',
-      summary: hasKong
-        ? '기대 수입과 확정 수입을 나누지 않으면 같은 노력이 실제보다 가쁘게 남을 수 있습니다.'
-        : chong.length
-          ? '관계와 돈을 한 줄로 섞는 것이 가장 놓치기 쉬운 구멍입니다.'
-          : '장기 자산과 단기 현금을 한 통장에 두면 정리하는 힘이 약해질 수 있습니다.',
-      highlights: cautions.map((item, index) => `${index + 1}. ${item}`),
-      body: [
-        hasKong
-          ? '어떤 자리는 기대가 비어 보이기 쉽습니다. 그 자리에 건 돈이 실제보다 덜 남을 수 있으니 들어온 돈만 다음 달 계획에 넣으세요.'
-          : '뚜렷하게 비는 자리는 잘 보이지 않습니다. 빈칸보다 흔들려 새는 지출을 먼저 관리하는 편이 낫습니다.',
-        `재물운에서 특히 주의할 행동입니다. 1. ${cautions[0]} 2. ${cautions[1]} 3. ${cautions[2]} 이 세 가지는 앞선 버릇에서 나온 것이라 다른 사람의 주의 목록과 같지 않습니다.`,
-        '운이 나쁘다는 뜻이 아닙니다. 이미 있는 강점이 새지 않게 구멍만 막아 두면 됩니다.',
-      ],
-    },
-    {
-      page: 15,
-      title: '나에게 맞는 재물 전략',
-      summary: oneSentence,
-      visual: {
-        kind: 'facts',
-        items: [
-          { label: '강점', value: stemMoney.earn },
-          { label: '수입 결', value: shapes.primary.label },
-          { label: '지금 십 년', value: daYunName || '기본 구조 유지' },
-        ],
-      },
-      body: [
-        `나의 재물운 한 문장. ${oneSentence}`,
-        `돈을 벌 때. ${stemMoney.earn} 움직이는 태도가 강점을 만듭니다. ${shapes.primary.label} 결이 숨이 덜 가쁠 수 있습니다.`,
-        `돈을 지킬 때. ${habits[0] ?? stemMoney.save}`,
-        `특히 주의할 때. ${cautions[0]}`,
-        `지금의 핵심. ${nowFocus}`,
-        `실천 체크리스트는 아래 목록입니다. 앞선 분석을 행동으로 옮긴 것이라 새로운 일반론이 아닙니다.`,
-      ],
-      actions: [
-        ...habits.slice(0, 3),
-        seun ? `${seun.year}년에는 늘릴지 지킬지를 한 문장으로 정해 두기` : '올해 고정 지출부터 점검하기',
-        `${shapes.primary.label}에 가까운 정산 단위를 한 가지라도 분명히 하기`,
-      ].slice(0, 5),
-    },
-  ]
+  const scan = scanWealth(result, hourUnknown)
+  return buildPagesFromScan(result, name, hourUnknown, scan)
 }

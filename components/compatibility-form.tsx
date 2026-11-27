@@ -140,7 +140,10 @@ function PersonInput({
 export function CompatibilityForm({
   onSubmit,
 }: {
-  onSubmit: (a: { name: string; result: SajuResult }, b: { name: string; result: SajuResult }) => void
+  onSubmit: (
+    a: { name: string; result: SajuResult; hourUnknown: boolean },
+    b: { name: string; result: SajuResult; hourUnknown: boolean },
+  ) => void
 }) {
   const regionA = useBirthRegionInput('birth-region-search-a')
   const regionB = useBirthRegionInput('birth-region-search-b')
@@ -204,8 +207,8 @@ export function CompatibilityForm({
       gender: personB.gender,
     })
     onSubmit(
-      { name: personA.name.trim() || 'A', result: resultA },
-      { name: personB.name.trim() || 'B', result: resultB },
+      { name: personA.name.trim() || 'A', result: resultA, hourUnknown: personA.hourUnknown },
+      { name: personB.name.trim() || 'B', result: resultB, hourUnknown: personB.hourUnknown },
     )
   }
 

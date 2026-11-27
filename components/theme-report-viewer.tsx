@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import Link from 'next/link'
 import { Download, Lock, RotateCcw, ScrollText } from 'lucide-react'
 import { cleanText, toMeaningParagraphs } from '@/lib/text-utils'
+import { ZI_HOUR_BOUNDARY_NOTICE } from '@/lib/saju'
 import type { ThemeDeepPage, ThemeDeepReport, ThemeDeepVisual } from '@/lib/theme-wealth-pages'
 import { ThemePaywall } from '@/components/theme-paywall'
 import { printDocument } from '@/lib/print-document'
@@ -21,7 +22,7 @@ const THEME_SUBTITLE: Record<string, (name: string) => string> = {
   wealth: (name) => `${name}님의 사주가 보여주는 돈의 흐름`,
   career: (name) => `${name}님의 사주가 보여주는 일의 흐름`,
   study: (name) => `${name}님의 사주가 보여주는 배움의 흐름`,
-  love: (name) => `${name}님의 사주가 보여주는 관계의 흐름`,
+  love: (name) => `${name.endsWith('님') ? name : `${name}님`}의 사주가 보여주는 관계의 흐름`,
   family: (name) => `${name}님의 사주가 보여주는 집안의 흐름`,
   health: (name) => `${name}님의 사주가 보여주는 생활의 흐름`,
 }
@@ -84,7 +85,9 @@ function ThemeReportVisual({
     return (
       <div className="mt-6 overflow-hidden rounded-2xl border border-border bg-secondary/20 p-4 sm:p-5">
         {isLove ? (
-          <p className="mb-3 text-xs font-semibold tracking-wider text-muted-foreground">인연의 분위기</p>
+          <p className="mb-3 text-xs font-semibold tracking-wider text-muted-foreground">
+            {page === 5 ? '외적인 인상' : '인연의 분위기'}
+          </p>
         ) : null}
         <div className="flex justify-center">
           <img
@@ -112,35 +115,18 @@ function ThemeReportVisual({
       return (
         <div className="mt-6 space-y-3">
           {visual.items.map((item) => {
-            const [fit = '', plus = '', caution = ''] = item.value.split(' | ')
+            const parts = item.value.split(' | ').map((part) => part.trim()).filter(Boolean)
             return (
               <div
                 key={`${item.label}-${item.value}`}
                 className="rounded-2xl border border-border bg-secondary/20 px-4 py-4"
               >
                 <p className="text-xs tracking-wider text-muted-foreground">{item.label}</p>
-                {fit ? (
-                  <p className="mt-3 break-keep text-base leading-relaxed text-foreground">
-                    <span className="text-sm text-primary">잘 맞는 이유</span>
-                    <span className="mt-1 block">{cleanText(fit)}</span>
+                {parts.map((part) => (
+                  <p key={part} className="mt-3 break-keep text-base leading-relaxed text-foreground">
+                    {cleanText(part)}
                   </p>
-                ) : (
-                  <p className="mt-1 break-keep text-base font-semibold leading-relaxed text-foreground">
-                    {cleanText(item.value)}
-                  </p>
-                )}
-                {plus ? (
-                  <p className="mt-3 break-keep text-base leading-relaxed text-foreground">
-                    <span className="text-sm text-primary">장점</span>
-                    <span className="mt-1 block">{cleanText(plus)}</span>
-                  </p>
-                ) : null}
-                {caution ? (
-                  <p className="mt-3 break-keep text-base leading-relaxed text-foreground">
-                    <span className="text-sm text-primary">주의할 점</span>
-                    <span className="mt-1 block">{cleanText(caution)}</span>
-                  </p>
-                ) : null}
+                ))}
               </div>
             )
           })}
@@ -213,16 +199,21 @@ function ThemeReportPage({
 }) {
   const isLove = themeKey === 'love'
   const paragraphs = bodyParagraphs(page.body)
-  const previewParagraphs = teaser ? paragraphs.slice(0, 1) : paragraphs
+  const loveHeadlineTeaser = Boolean(isLove && teaser && page.page === 2)
+  const previewParagraphs = teaser ? (loveHeadlineTeaser ? [] : paragraphs.slice(0, 1)) : paragraphs
   const compactHighlights = page.title.startsWith('PART 08') || page.title.startsWith('PART 13')
   const conclusionList = isLove && page.page === 13
   const teaserVisual =
-    teaser && page.visual?.kind === 'facts'
-      ? { ...page.visual, items: page.visual.items.slice(0, 2) }
-      : teaser
-        ? undefined
-        : page.visual
-  const teaserHighlights = teaser ? page.highlights?.slice(0, 1) : page.highlights
+    loveHeadlineTeaser
+      ? undefined
+      : teaser && page.visual?.kind === 'facts'
+        ? { ...page.visual, items: page.visual.items.slice(0, 2) }
+        : teaser
+          ? undefined
+          : page.visual
+  const teaserHighlights = teaser || (isLove && page.page === 2)
+    ? page.highlights?.slice(0, 1)
+    : page.highlights
 
   return (
     <article
@@ -356,8 +347,12 @@ export function ThemeReportViewer({
     description: '잠긴 장의 본문과 실천 전략까지 한 번에 열 수 있습니다.',
   }
   const fullChapter = report.pages.find((page) => page.page === 1)
-  const teaserChapters = report.pages.filter((page) => page.page === 2 || page.page === 3)
-  const lockedChapters = report.pages.filter((page) => page.page >= 4)
+  const lovePreview = report.themeKey === 'love'
+  const teaserChapters = report.pages.filter((page) => (lovePreview ? page.page === 2 : page.page === 2 || page.page === 3))
+  const lockedChapters = report.pages.filter((page) => page.page >= (lovePreview ? 3 : 4))
+  const loveTimingHint = lovePreview
+    ? report.pages.find((page) => page.page === 2)?.highlights?.[1]
+    : undefined
 
   const ignorePartSaveUntil = useRef(0)
 
@@ -403,6 +398,16 @@ export function ThemeReportViewer({
           <p className="cosmic-subtitle">
             {subtitle}
           </p>
+          {report.themeKey === 'love' && (
+            <p className="mt-3 break-keep text-sm leading-relaxed text-muted-foreground">
+              계산 기준 {report.hourUnknown ? '출생시간 모름 · 시주 미상' : report.timeStandard === 'lmt' ? '진태양시(해당 지역 보정)' : '한국 표준시'}
+            </p>
+          )}
+          {report.themeKey === 'love' && report.ziHourBoundary && (
+            <p className="mt-2 break-keep text-sm leading-relaxed text-primary/90">
+              {ZI_HOUR_BOUNDARY_NOTICE}
+            </p>
+          )}
           {report.themeKey === 'health' && (
             <p className="cosmic-prose mt-4 break-keep text-sm leading-relaxed text-muted-foreground">
               본 콘텐츠는 전통 명리학을 바탕으로 생활습관과 자기관리 방향을 살펴보는 콘텐츠이며 의학적 진단이나 치료를 대신하지 않습니다.
@@ -415,7 +420,7 @@ export function ThemeReportViewer({
             {report.pages.map((page) => (
               <ThemeReportPage key={page.page} page={page} themeKey={report.themeKey} />
             ))}
-            {report.classic && report.themeKey !== 'love' && (
+            {report.classic && report.themeKey !== 'love' && report.themeKey !== 'wealth' && (
               <section className="border-t border-white/10 py-10 sm:py-12">
                 <p className="font-display text-xs font-semibold tracking-[0.35em] text-primary">결론</p>
                 <h3 className="cosmic-title mt-3 break-keep text-xl sm:text-2xl">테마별 핵심 정리</h3>
@@ -441,6 +446,11 @@ export function ThemeReportViewer({
             {teaserChapters.map((page) => (
               <ThemeReportPage key={page.page} page={page} teaser themeKey={report.themeKey} />
             ))}
+            {loveTimingHint ? (
+              <p className="mt-6 break-keep rounded-2xl border border-primary/30 bg-primary/10 px-4 py-3 text-base leading-relaxed text-foreground">
+                {cleanText(loveTimingHint)}
+              </p>
+            ) : null}
             <ThemePaywall
               headline={headline}
               title={midPaywall.title}
@@ -463,6 +473,12 @@ export function ThemeReportViewer({
             />
           </>
         )}
+
+        {report.themeKey === 'love' ? (
+          <p className="mt-10 break-keep text-sm leading-relaxed text-muted-foreground">
+            이 리포트는 참고용이며 결혼이나 이별을 날짜로 확정하지 않습니다.
+          </p>
+        ) : null}
 
         {paid && (
           <div className="no-print mt-8 mb-8 flex flex-col gap-3 sm:flex-row">
